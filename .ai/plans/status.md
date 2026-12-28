@@ -6,7 +6,9 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- Nothing in flight.
+- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`, local).** The
+  Overview calls gingugu "the brain your coding agents share" and X-ray the part that understands the
+  code, matching gingugu's `docs/rebrand-positioning`. One sentence; nothing else changes.
 
 ## Recently Completed
 
