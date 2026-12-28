@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-from gingugu.xray import symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 
 
 def _link(files: dict[str, str]) -> symbols.Symbols:

@@ -25,8 +25,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import surface_catalog, symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import surface_catalog, symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 
 
 def _sinks(files: dict[str, str]) -> set[tuple[str, str]]:

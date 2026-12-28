@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray.lang.typescript import ADAPTER
+from gingugu_xray.lang.typescript import ADAPTER
 from tests.xray_lang_fixtures import edge, edges, node, run_adapter
 
 

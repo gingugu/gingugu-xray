@@ -14,8 +14,8 @@ import os
 
 import pytest
 
-from gingugu.xray import history
-from gingugu.xray.scan import XrayError
+from gingugu_xray import history
+from gingugu_xray.scan import XrayError
 from tests.test_xray_edit_hook import _git, _repo
 
 SHA = "a" * 40

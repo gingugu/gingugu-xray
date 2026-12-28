@@ -16,9 +16,9 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import callers_tool, surface_tool, symbols_model, unused_tool
-from gingugu.xray.lang import ts_symbols
-from gingugu.xray.lang.symbols_guard import contained
+from gingugu_xray import callers_tool, surface_tool, symbols_model, unused_tool
+from gingugu_xray.lang import ts_symbols
+from gingugu_xray.lang.symbols_guard import contained
 from tests.test_xray_edit_hook import _repo
 
 FILES = {
@@ -63,7 +63,7 @@ def test_contained_names_the_language_that_failed():
 def test_failed_survives_merge_and_the_json_cache():
     a = symbols_model.Symbols(failed=("typescript",))
     b = symbols_model.Symbols(failed=("go",))
-    from gingugu.xray import symbols
+    from gingugu_xray import symbols
 
     merged = symbols.merge(a, b)
     assert sorted(merged.failed) == ["go", "typescript"]

@@ -13,8 +13,8 @@ import json
 
 import pytest
 
-from gingugu.xray import symbols
-from gingugu.xray.lang import typescript
+from gingugu_xray import symbols
+from gingugu_xray.lang import typescript
 
 A = typescript.ADAPTER
 

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from gingugu.xray import docs_map, docs_text
+from gingugu_xray import docs_map, docs_text
 from tests.test_xray_edit_hook import BASIC, _git, _repo
 
 # --- pure: what a doc names -------------------------------------------------

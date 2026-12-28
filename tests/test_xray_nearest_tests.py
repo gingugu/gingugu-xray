@@ -10,7 +10,7 @@ test whose name carries the file's stem as whole words goes first - one named
 
 from __future__ import annotations
 
-from gingugu.xray.hook_common import nearest_tests
+from gingugu_xray.hook_common import nearest_tests
 
 
 def _rows(*pairs):

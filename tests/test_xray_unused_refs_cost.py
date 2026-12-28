@@ -31,7 +31,7 @@ from __future__ import annotations
 import subprocess
 import time
 
-from gingugu.xray import unused_refs
+from gingugu_xray import unused_refs
 from tests.test_xray_edit_hook import _repo
 
 FILES = {

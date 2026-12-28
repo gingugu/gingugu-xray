@@ -10,9 +10,9 @@ from __future__ import annotations
 import json
 import time
 
-from gingugu.xray import surface, symbols
-from gingugu.xray.lang import golang, typescript
-from gingugu.xray.symbols_model import Entry, Symbols
+from gingugu_xray import surface, symbols
+from gingugu_xray.lang import golang, typescript
+from gingugu_xray.symbols_model import Entry, Symbols
 
 LEVELS = 40  # 2**40 steps if a doubling alias chain is judged per path
 

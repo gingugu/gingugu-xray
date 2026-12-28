@@ -24,7 +24,7 @@ import json
 
 import pytest
 
-from gingugu.xray.lang import ts_surface_next, typescript
+from gingugu_xray.lang import ts_surface_next, typescript
 
 A = typescript.ADAPTER
 

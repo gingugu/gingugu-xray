@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray.links import mentions
-from gingugu.xray.links.model import REPO_DEP
+from gingugu_xray.links import mentions
+from gingugu_xray.links.model import REPO_DEP
 
 
 def pins(text: str, path: str = "main.tf") -> set[tuple[str, str]]:

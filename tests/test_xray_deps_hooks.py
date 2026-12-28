@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, read_hook
+from gingugu_xray import edit_note, read_hook
 from tests.test_xray_deps_locks import UV_LOCK
 from tests.test_xray_edit_hook import _payload, _repo
 
@@ -208,7 +208,7 @@ def test_a_lockfile_edit_is_quiet(repo, state):
 
 
 def test_a_partial_import_map_never_says_still_imported(repo, state, monkeypatch):
-    from gingugu.xray import dep_hook
+    from gingugu_xray import dep_hook
 
     monkeypatch.setattr(dep_hook, "BUDGET_S", 0)
     out = _edited(repo, "pyproject.toml", '"requests>=2", ', "")

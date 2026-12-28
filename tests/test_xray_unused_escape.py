@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import unused_tool
+from gingugu_xray import unused_tool
 from tests.test_xray_edit_hook import _repo
 
 
@@ -202,7 +202,7 @@ def test_an_instance_built_inline_as_an_external_argument_escapes(tmp_path, env)
 def test_the_linker_records_an_inline_instance_escape(tmp_path):
     """The linker half of the rule above: ``escapes`` maps (path, class) to the
     first (path, line) where it escapes."""
-    from gingugu.xray import extract
+    from gingugu_xray import extract
 
     sym = extract.extract(_repo(tmp_path, INLINE)).symbols
     assert sym.escapes.get(("app/plug.py", "Widget")) == ("app/main.py", 5)

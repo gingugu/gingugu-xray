@@ -15,7 +15,7 @@ import json
 
 import pytest
 
-from gingugu.xray import drift_tool, host
+from gingugu_xray import drift_tool, host
 from tests.drift_fixtures import (  # noqa: F401 - no_git_env is an autouse fixture
     commit,
     git,
@@ -107,7 +107,7 @@ def test_a_ref_reaches_git_only_after_verify(tmp_path, env, git_calls):  # noqa:
 
 
 def test_an_unknown_ref_is_an_xray_error(tmp_path, env):
-    from gingugu.xray.scan import XrayError
+    from gingugu_xray.scan import XrayError
 
     repo = make_repo(tmp_path, BASE)
     with pytest.raises(XrayError):
@@ -154,7 +154,7 @@ def test_limit_pages_the_lists_but_not_the_totals(tmp_path, env):
 
 
 def test_cli_drift_text_and_json(branched, env, capsys):
-    from gingugu.xray import cli as xray_cli
+    from gingugu_xray import cli as xray_cli
 
     repo = str(branched[0])
     assert xray_cli.main(["drift", "--range", "main..feature", "--path", repo]) == 0
@@ -164,7 +164,7 @@ def test_cli_drift_text_and_json(branched, env, capsys):
 
 
 def test_cli_a_bad_ref_or_no_repo_exits_1(branched, env, tmp_path, capsys):
-    from gingugu.xray import cli as xray_cli
+    from gingugu_xray import cli as xray_cli
 
     repo = str(branched[0])
     assert xray_cli.main(["drift", "--range=-oops", "--path", repo]) == 1

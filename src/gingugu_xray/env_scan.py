@@ -12,7 +12,7 @@ from __future__ import annotations
 import bisect
 import re
 
-from gingugu.xray import env_hcl
+from gingugu_xray import env_hcl
 
 NAME = r"[A-Z][A-Z0-9_]{1,63}"
 _NAME = re.compile(NAME)
@@ -159,7 +159,7 @@ def scan_text(rel: str, text: str) -> tuple[Pairs, Pairs]:
         starts = [0] + [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
         reads, sets = _calls(read_pats, text, starts), _calls(set_pats, text, starts)
         if which == "py":
-            from gingugu.xray import env_py
+            from gingugu_xray import env_py
 
             extra_reads, extra_sets = env_py.scan(text)
             return _merge(reads, extra_reads), _merge(sets, extra_sets)

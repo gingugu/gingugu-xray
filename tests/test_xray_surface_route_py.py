@@ -29,8 +29,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import surface_route as sr
-from gingugu.xray import symbols_walk
+from gingugu_xray import surface_route as sr
+from gingugu_xray import symbols_walk
 
 
 def _routes(src: str) -> list[tuple[str, str, str]]:

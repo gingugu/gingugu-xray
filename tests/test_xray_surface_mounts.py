@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from gingugu.xray import surface_mounts as sm
-from gingugu.xray import surface_route as sr
+from gingugu_xray import surface_mounts as sm
+from gingugu_xray import surface_route as sr
 
 APP = ("main.py", "<module>", "app")
 API = ("api/main.py", "<module>", "api_router")

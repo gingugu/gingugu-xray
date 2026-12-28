@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from gingugu.xray import extract, lang, parse_cache
+from gingugu_xray import extract, lang, parse_cache
 from tests.xray_incremental_fixtures import make_repo, write
 
 

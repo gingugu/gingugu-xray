@@ -12,8 +12,8 @@ import time
 
 import pytest
 
-from gingugu.xray.links import mentions, model
-from gingugu.xray.links.model import (
+from gingugu_xray.links import mentions, model
+from gingugu_xray.links.model import (
     CI,
     CITE,
     DEP,

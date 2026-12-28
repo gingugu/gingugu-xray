@@ -22,8 +22,8 @@ catalogued sink - so the self-test lists it under ``true_zero`` and no longer un
 
 from __future__ import annotations
 
-from gingugu.xray import surface_catalog as cat
-from gingugu.xray import surface_tool
+from gingugu_xray import surface_catalog as cat
+from gingugu_xray import surface_tool
 from tests.test_xray_edit_hook import _repo
 
 

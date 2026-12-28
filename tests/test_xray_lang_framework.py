@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from gingugu.xray import edit_hook, extract, lang, validate
+from gingugu_xray import edit_hook, extract, lang, validate
 from tests.xray_lang_fixtures import MIXED, FakeAdapter, _repo
 
 # --- registry -------------------------------------------------------------------

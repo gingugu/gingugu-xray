@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from gingugu.xray import docs_map, repo_id
+from gingugu_xray import docs_map, repo_id
 from tests.test_xray_edit_hook import _git
 
 

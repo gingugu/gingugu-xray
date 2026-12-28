@@ -21,8 +21,8 @@ from __future__ import annotations
 
 import ast
 
-from gingugu.xray import symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 
 
 def _edges(files: dict[str, str]) -> set:

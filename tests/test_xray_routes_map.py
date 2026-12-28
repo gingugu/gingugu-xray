@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import route_map
+from gingugu_xray import route_map
 from tests.test_xray_edit_hook import _repo
 
 FILES = {
@@ -95,7 +95,7 @@ POLYGLOT = {
 
 
 def test_every_language_serves_and_calls(tmp_path):
-    from gingugu.xray import route_join
+    from gingugu_xray import route_join
 
     repo = _repo(tmp_path, POLYGLOT)
     m = route_map.read(repo, tmp_path / "state")

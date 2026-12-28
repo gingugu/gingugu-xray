@@ -27,9 +27,9 @@ from __future__ import annotations
 
 import subprocess
 
-from gingugu.xray import lang
-from gingugu.xray.extract import EXTRACTOR_VERSION, extract
-from gingugu.xray.lang.terraform import ADAPTER
+from gingugu_xray import lang
+from gingugu_xray.extract import EXTRACTOR_VERSION, extract
+from gingugu_xray.lang.terraform import ADAPTER
 from tests.xray_lang_fixtures import edge, edges, node, run_adapter
 
 
@@ -202,7 +202,7 @@ def test_extract_resolves_a_unique_suffix_and_drops_an_ambiguous_one(tmp_path):
 
 
 def _blast(out, seed: str) -> dict:
-    from gingugu.xray import rank
+    from gingugu_xray import rank
 
     files = {f.path: f.is_test for f in out.files}
     links = [rank.Link(e.src, e.dst, e.certain) for e in out.edges]

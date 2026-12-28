@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, env_hook, env_map, env_tool
+from gingugu_xray import edit_note, env_hook, env_map, env_tool
 from tests.test_xray_edit_hook import _payload, _repo
 
 FILES = {

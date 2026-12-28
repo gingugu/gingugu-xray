@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_hook, read_hook, scars
+from gingugu_xray import edit_hook, read_hook, scars
 from tests.test_xray_edit_hook import BASIC, _payload, _repo
 
 LINES = ["Scar tissue: 1 memory names this file:", "- bug 2026-10-01: core blew up [m-1]"]

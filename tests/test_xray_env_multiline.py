@@ -13,7 +13,7 @@ the one reported.
 
 from __future__ import annotations
 
-from gingugu.xray.env_scan import scan_text
+from gingugu_xray.env_scan import scan_text
 
 VESPER = (
     "import os\n"

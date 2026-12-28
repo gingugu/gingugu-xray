@@ -8,7 +8,7 @@ import time
 
 import pytest
 
-from gingugu.xray import docs_map
+from gingugu_xray import docs_map
 from tests.test_xray_docs_hooks import _summary, repo, state  # noqa: F401 - fixtures
 from tests.test_xray_edit_hook import _git
 

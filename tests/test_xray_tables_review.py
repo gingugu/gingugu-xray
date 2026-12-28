@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from gingugu.xray import edit_note, file_facts, table_hook, table_map, table_scan, table_tool
+from gingugu_xray import edit_note, file_facts, table_hook, table_map, table_scan, table_tool
 from tests.test_xray_edit_hook import _repo
 from tests.test_xray_tables_hooks import _written
 from tests.test_xray_tables_map import FILES

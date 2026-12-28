@@ -28,7 +28,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import dep_manifests, dep_scan, dep_tool
+from gingugu_xray import dep_manifests, dep_scan, dep_tool
 from tests.test_xray_edit_hook import _repo
 
 PYPROJECT = """[project]

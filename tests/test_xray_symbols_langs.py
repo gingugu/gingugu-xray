@@ -12,8 +12,8 @@ import json
 
 import pytest
 
-from gingugu.xray import edit_hook, edit_note, extract, hook_common, read_hook, symbols
-from gingugu.xray.lang import golang, python, typescript
+from gingugu_xray import edit_hook, edit_note, extract, hook_common, read_hook, symbols
+from gingugu_xray.lang import golang, python, typescript
 from tests.test_xray_edit_after import _after, _read
 from tests.test_xray_edit_hook import _payload, _repo
 

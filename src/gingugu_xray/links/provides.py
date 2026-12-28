@@ -12,9 +12,9 @@ import json
 import re
 import tomllib
 
-from gingugu.xray.links import model, provides_hosts, provides_iac, provides_routes
-from gingugu.xray.links.model import HOST, IMAGE, PACKAGE, RESOURCE, ROUTE, Fact
-from gingugu.xray.links.provides_util import Hit, lines_of, scalar
+from gingugu_xray.links import model, provides_hosts, provides_iac, provides_routes
+from gingugu_xray.links.model import HOST, IMAGE, PACKAGE, RESOURCE, ROUTE, Fact
+from gingugu_xray.links.provides_util import Hit, lines_of, scalar
 
 _JS_EXTS = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs")
 _YAML_EXTS = (".yaml", ".yml")

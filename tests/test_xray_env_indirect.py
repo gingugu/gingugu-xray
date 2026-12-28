@@ -23,7 +23,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import env_scan, env_tool
+from gingugu_xray import env_scan, env_tool
 from tests.test_xray_edit_hook import _repo
 
 
@@ -147,7 +147,7 @@ def test_a_named_test_file_still_reports_its_own_names(tmp_path, env):
 
 
 def test_a_long_wrapper_chain_stops_at_the_depth_cap():
-    from gingugu.xray import env_py
+    from gingugu_xray import env_py
 
     # Defined callers-first, each pass learns one hop: the worst case for the fixpoint.
     chain = ["import os"] + [f"def w{i}(n):\n    return w{i - 1}(n)" for i in range(39, 0, -1)]

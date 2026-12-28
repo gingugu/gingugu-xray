@@ -18,7 +18,7 @@ different types for one property: unresolved, as for a variable.
 
 from __future__ import annotations
 
-from gingugu.xray.lang import typescript
+from gingugu_xray.lang import typescript
 
 PKG = {"package.json": '{"name": "x"}\n'}
 USER = {"src/user.ts": "export class UserService {\n  saveUser(u: string) { return u; }\n}\n"}

@@ -5,8 +5,8 @@ a wildcard-heavy route swallowing every call, a runtime prefix read as one
 segment, an absolute URL to another host, a monorepo serving one route twice.
 """
 
-from gingugu.xray import route_join as rj
-from gingugu.xray.route_join import Call
+from gingugu_xray import route_join as rj
+from gingugu_xray.route_join import Call
 
 
 def _s(route, path="api/users.py", line=1, method="GET"):

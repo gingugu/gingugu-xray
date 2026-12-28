@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray.resolve import ModuleIndex
 
 
 def _paths(dirs: int, per: int) -> list[str]:

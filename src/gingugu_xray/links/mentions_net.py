@@ -63,7 +63,7 @@ def literals(line: str) -> list[str]:
 
 
 def _is_test(path: str) -> bool:
-    from gingugu.xray import lang  # lazy: a test by its language's rule or by its folder
+    from gingugu_xray import lang  # lazy: a test by its language's rule or by its folder
 
     return lang.is_test(path) or is_test(path)
 

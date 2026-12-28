@@ -26,8 +26,8 @@ Rule (class-hierarchy analysis; Go, TS/JS, Python):
 
 from __future__ import annotations
 
-from gingugu.xray import surface
-from gingugu.xray.lang import golang, python, typescript
+from gingugu_xray import surface
+from gingugu_xray.lang import golang, python, typescript
 
 GOMOD = {"go.mod": b"module example.com/m\n\ngo 1.22\n"}
 

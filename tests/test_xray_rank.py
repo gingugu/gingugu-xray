@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import rank
+from gingugu_xray import rank
 
 
 def _e(*pairs, certain=True):

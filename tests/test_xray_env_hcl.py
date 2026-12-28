@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import env_map, env_scan
+from gingugu_xray import env_map, env_scan
 from tests.test_xray_edit_hook import _repo
 
 LAMBDA = (

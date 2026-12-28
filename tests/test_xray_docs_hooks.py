@@ -20,7 +20,7 @@ import time
 
 import pytest
 
-from gingugu.xray import bash_hook, docs_hook, docs_map, edit_note, read_hook
+from gingugu_xray import bash_hook, docs_hook, docs_map, edit_note, read_hook
 from tests.test_xray_bash_hook import _run
 from tests.test_xray_edit_hook import BASIC, _git, _payload, _repo
 

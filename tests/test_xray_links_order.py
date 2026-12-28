@@ -6,7 +6,7 @@ links (the kind sorted alphabetically), so a 15-row page showed 2 of the pins.
 
 from __future__ import annotations
 
-from gingugu.xray.links import model, tool
+from gingugu_xray.links import model, tool
 
 
 def _link(kind: str, certain: bool = True) -> model.Link:

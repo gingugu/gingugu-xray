@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, read_hook, route_hook
+from gingugu_xray import edit_note, read_hook, route_hook
 from tests.test_xray_edit_hook import _payload, _repo
 from tests.test_xray_routes_map import FILES
 
@@ -87,7 +87,7 @@ def test_more_than_four_items_point_at_the_tool(tmp_path, state):
 
 
 def test_the_read_hook_stays_silent_on_a_partial_map(repo, state, monkeypatch):
-    from gingugu.xray import route_map
+    from gingugu_xray import route_map
 
     real = route_map.read
 

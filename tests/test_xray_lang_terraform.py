@@ -26,8 +26,8 @@ import json
 
 import pytest
 
-from gingugu.xray import lang
-from gingugu.xray.lang.terraform import ADAPTER
+from gingugu_xray import lang
+from gingugu_xray.lang.terraform import ADAPTER
 from tests.xray_lang_fixtures import edge, edges, node, run_adapter
 
 

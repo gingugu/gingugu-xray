@@ -19,7 +19,7 @@ definition wins), for Python (``include_router``, ``register_blueprint``,
 
 from __future__ import annotations
 
-from gingugu.xray import surface_tool
+from gingugu_xray import surface_tool
 from tests.test_xray_edit_hook import _repo
 
 USERS = (

@@ -20,7 +20,7 @@ import time
 
 import pytest
 
-from gingugu.xray import dep_manifests, dep_scan, dep_tool, dep_usage, env_py
+from gingugu_xray import dep_manifests, dep_scan, dep_tool, dep_usage, env_py
 from tests.test_xray_edit_hook import _repo
 
 FAST = 5.0  # seconds: generous for CI, far below what the quadratic versions took

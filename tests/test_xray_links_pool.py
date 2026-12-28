@@ -6,7 +6,7 @@ files hands them to a process pool; anything else extracts in-process.
 
 from __future__ import annotations
 
-from gingugu.xray.links import index, pool
+from gingugu_xray.links import index, pool
 from tests.test_xray_links_index import eco  # noqa: F401 - the fixture
 
 

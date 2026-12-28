@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray import surface, symbols
-from gingugu.xray.lang import golang, python, typescript
-from gingugu.xray.symbols_model import Entry, Symbols
+from gingugu_xray import surface, symbols
+from gingugu_xray.lang import golang, python, typescript
+from gingugu_xray.symbols_model import Entry, Symbols
 
 GOMOD = {"go.mod": b"module example.com/app\n\ngo 1.22\n"}
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import dep_scan, dep_tool
+from gingugu_xray import dep_scan, dep_tool
 
 
 def _dev(filename: str) -> bool:

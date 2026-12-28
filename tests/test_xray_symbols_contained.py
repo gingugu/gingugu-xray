@@ -11,8 +11,8 @@ import logging
 
 import pytest
 
-from gingugu.xray import extract
-from gingugu.xray.lang import go_symbols, python, symbols_guard, ts_symbols
+from gingugu_xray import extract
+from gingugu_xray.lang import go_symbols, python, symbols_guard, ts_symbols
 from tests.test_xray_edit_hook import _repo
 from tests.test_xray_symbols_langs import MIXED
 

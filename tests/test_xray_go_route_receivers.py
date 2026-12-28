@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray.lang import golang
+from gingugu_xray.lang import golang
 
 A = golang.ADAPTER
 

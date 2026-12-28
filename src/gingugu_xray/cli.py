@@ -186,3 +186,8 @@ def main(argv: list[str]) -> int:
         return 1
     print(json.dumps(data, indent=2) if args.json else data["text"])
     return 0
+
+
+def run() -> None:
+    """The ``gingugu-xray`` console command."""
+    raise SystemExit(main(sys.argv[1:]))

@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import surface, unused_tool
-from gingugu.xray.lang import golang
+from gingugu_xray import surface, unused_tool
+from gingugu_xray.lang import golang
 from tests.test_xray_edit_hook import _repo
 
 GOMOD = {"go.mod": b"module example.com/m\n\ngo 1.22\n"}

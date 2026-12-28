@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 
-from gingugu.xray.links.model import HOST
-from gingugu.xray.links.provides_util import (
+from gingugu_xray.links.model import HOST
+from gingugu_xray.links.provides_util import (
     Hit,
     first_line_with,
     is_yaml_openapi,

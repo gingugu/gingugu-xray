@@ -12,8 +12,8 @@ from pathlib import Path, PurePosixPath
 
 import pytest
 
-from gingugu.xray import lang
-from gingugu.xray.model import Edge, FileInfo, LangResult
+from gingugu_xray import lang
+from gingugu_xray.model import Edge, FileInfo, LangResult
 
 
 class FakeAdapter:

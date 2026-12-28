@@ -9,8 +9,8 @@ graph is a lower bound. Imports and re-exports live in ``test_xray_symbols_ts_im
 
 from __future__ import annotations
 
-from gingugu.xray import symbols
-from gingugu.xray.lang import typescript
+from gingugu_xray import symbols
+from gingugu_xray.lang import typescript
 
 
 def _sym(files: dict[str, str], manifests: dict[str, str] | None = None) -> symbols.Symbols:

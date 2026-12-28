@@ -23,7 +23,7 @@ that client. Never by method name alone: unit 7's guards still hold.
 
 from __future__ import annotations
 
-from gingugu.xray.lang import golang, python, typescript
+from gingugu_xray.lang import golang, python, typescript
 
 GOMOD = {"go.mod": b"module example.com/m\n\ngo 1.22\n"}
 
@@ -210,7 +210,7 @@ def test_the_returns_catalogue_keeps_every_language():
     # 2026-12-18: the Python and Go halves were built in parallel and each wrote
     # `RETURNS: dict = {...}`; git merged both and the second silently replaced the
     # first. Each language adds to one table, never rebinds it.
-    from gingugu.xray import surface_orm
+    from gingugu_xray import surface_orm
 
     keys = surface_orm.RETURNS
     assert any(k.startswith("sqlalchemy.") for k in keys)  # Python

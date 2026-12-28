@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from gingugu.xray.links import render, tool
-from gingugu.xray.links.model import Link
+from gingugu_xray.links import render, tool
+from gingugu_xray.links.model import Link
 
 
 def _links() -> list[Link]:

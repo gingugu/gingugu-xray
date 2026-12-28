@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from gingugu.xray import dep_hook, dep_imports, dep_map, edit_note
+from gingugu_xray import dep_hook, dep_imports, dep_map, edit_note
 from tests.test_xray_deps_hooks import FILES, _dep_lines, _edited, _packages, _read, _written
 from tests.test_xray_edit_hook import _repo
 
@@ -60,7 +60,7 @@ def test_a_specifier_with_spaces_is_no_package(repo, state):
     web = {"package.json": '{"dependencies": {"react": "^18"}}\n'}
     assert "instructions" not in (edit_note.check(out, state) or "")
     other = _repo(repo.parent / "web", web | {"src/b.js": 'import y from "a b c";\n'})
-    from gingugu.xray import read_hook
+    from gingugu_xray import read_hook
 
     assert "a b c" not in (read_hook.check(_read(other, "src/b.js"), state) or "")
 
@@ -112,7 +112,7 @@ def test_a_hook_skips_a_lockfile_past_its_cap(repo, state, monkeypatch):
 
 
 def test_a_file_with_no_import_never_reads_the_lockfiles(repo, state, monkeypatch):
-    from gingugu.xray import dep_facts
+    from gingugu_xray import dep_facts
 
     calls = []
     real = dep_facts._read

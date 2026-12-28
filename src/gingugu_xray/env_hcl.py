@@ -110,7 +110,7 @@ def _scan(line: str, start: int, depth: int, valid) -> tuple[int, list[tuple[int
 
 def sets(text: str) -> list[tuple[str, int]]:
     """(NAME, 1-based line) of every name an ``environment`` block sets, in order."""
-    from gingugu.xray.env_scan import _NAME, _add  # env_scan imports this module
+    from gingugu_xray.env_scan import _NAME, _add  # env_scan imports this module
 
     def valid(word: str) -> bool:
         return _NAME.fullmatch(word) is not None

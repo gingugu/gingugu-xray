@@ -9,8 +9,8 @@ commits, and an empty coupling list is explained with it and with ``bulk``.
 
 from __future__ import annotations
 
-from gingugu.xray import history, history_tool
-from gingugu.xray.history import Commit, summarize
+from gingugu_xray import history, history_tool
+from gingugu_xray.history import Commit, summarize
 
 
 def commits(*files: tuple[str, ...]) -> list[Commit]:

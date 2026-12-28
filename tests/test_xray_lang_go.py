@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray.lang.golang import ADAPTER
+from gingugu_xray.lang.golang import ADAPTER
 from tests.xray_lang_fixtures import edge, edges, node, run_adapter
 
 MOD = {"go.mod": "module example.com/m\n\ngo 1.22\n"}
@@ -203,7 +203,7 @@ def test_edges_are_unique(n):
 
 @pytest.mark.parametrize("mod", ["../escape", "/abs/m", "a/", "a/./b", "a\\b"])
 def test_a_module_path_the_brain_would_refuse_is_malformed(mod):
-    from gingugu.xray import validate
+    from gingugu_xray import validate
 
     res = run({"a.go": go("a")}, {"go.mod": f"module {mod}\n"})
     assert ("go.mod", "malformed") in res.skipped

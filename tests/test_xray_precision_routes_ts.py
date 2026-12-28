@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray.lang import typescript
+from gingugu_xray.lang import typescript
 
 A = typescript.ADAPTER
 
@@ -73,7 +73,7 @@ def test_guard_an_array_of_only_non_literals_registers_nothing() -> None:
 
 
 def test_a_huge_array_is_bounded() -> None:
-    from gingugu.xray import surface_route_py
+    from gingugu_xray import surface_route_py
 
     many = ", ".join(f"'/p{i}'" for i in range(10_000))
     got = _routes(HEAD + f"router.get([{many}], h)\n")

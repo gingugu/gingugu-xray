@@ -7,7 +7,7 @@ files in the repo - and nothing is ever run.
 
 from __future__ import annotations
 
-from gingugu.xray.lang.typescript import ADAPTER
+from gingugu_xray.lang.typescript import ADAPTER
 from tests.xray_lang_fixtures import edge, edges, node, run_adapter
 
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray.links import generated, index
+from gingugu_xray.links import generated, index
 from tests.test_xray_links_index import eco  # noqa: F401 - the fixture
 
 

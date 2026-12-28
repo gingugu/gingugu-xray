@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import ledger, local
+from gingugu_xray import ledger, local
 from tests.test_xray_edit_after import CALLS
 from tests.test_xray_edit_hook import _repo
 from tests.test_xray_ledger import _bash

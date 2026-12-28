@@ -17,7 +17,7 @@ to the definition, where ``x`` is the default import. ``module.exports = { f }``
 
 from __future__ import annotations
 
-from gingugu.xray.lang import typescript
+from gingugu_xray.lang import typescript
 
 PKG = {"package.json": '{"name": "x", "dependencies": {"express": "4"}}\n'}
 SVC = (

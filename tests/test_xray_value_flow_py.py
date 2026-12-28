@@ -40,8 +40,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import extract, surface, surface_tool, symbols, symbols_model, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import extract, surface, surface_tool, symbols, symbols_model, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 from tests.test_xray_edit_hook import _repo
 
 SERVER = (

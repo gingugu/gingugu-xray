@@ -12,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from gingugu.xray import extract
-from gingugu.xray.extract import XrayError
+from gingugu_xray import extract
+from gingugu_xray.extract import XrayError
 
 
 def _git(repo: Path, *args: str) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray.resolve import ModuleIndex
 
 
 def test_one_name_pass_per_root_and_path(monkeypatch):

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import history_tool, hotspots
+from gingugu_xray import history_tool, hotspots
 from tests.test_xray_edit_hook import BASIC, _git, _repo
 from tests.test_xray_hotspots import FILES, LINKS, _graph, _hist
 

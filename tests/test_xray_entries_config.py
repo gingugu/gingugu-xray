@@ -15,7 +15,7 @@ Nothing imports them; their tool loads them.
 
 from __future__ import annotations
 
-from gingugu.xray import extract
+from gingugu_xray import extract
 from tests.test_xray_edit_hook import _repo
 
 HATCH = """[project]

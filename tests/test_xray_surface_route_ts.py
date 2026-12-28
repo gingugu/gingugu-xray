@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray.lang import typescript
+from gingugu_xray.lang import typescript
 
 A = typescript.ADAPTER
 

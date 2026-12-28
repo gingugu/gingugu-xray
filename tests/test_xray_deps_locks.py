@@ -12,7 +12,7 @@ import json
 
 import pytest
 
-from gingugu.xray import dep_locks
+from gingugu_xray import dep_locks
 
 UV_LOCK = """version = 1
 requires-python = ">=3.11"

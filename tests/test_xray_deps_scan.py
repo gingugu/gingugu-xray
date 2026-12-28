@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import dep_scan
+from gingugu_xray import dep_scan
 
 PYPROJECT = b"""[project]
 name = "app"

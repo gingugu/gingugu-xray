@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray import surface_records
-from gingugu.xray.lang import ts_symbols_walk, typescript
+from gingugu_xray import surface_records
+from gingugu_xray.lang import ts_symbols_walk, typescript
 
 A = typescript.ADAPTER
 

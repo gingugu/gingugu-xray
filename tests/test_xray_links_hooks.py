@@ -13,8 +13,8 @@ import time
 
 import pytest
 
-from gingugu.xray import edit_note, host, read_hook
-from gingugu.xray.links import inbound, tool
+from gingugu_xray import edit_note, host, read_hook
+from gingugu_xray.links import inbound, tool
 from tests.test_xray_edit_hook import _payload
 from tests.test_xray_links_tool import eco  # noqa: F401 - the fixture
 

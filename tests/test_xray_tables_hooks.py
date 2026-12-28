@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, read_hook
+from gingugu_xray import edit_note, read_hook
 from tests.test_xray_edit_hook import _payload, _repo
 from tests.test_xray_tables_map import FILES
 
@@ -77,7 +77,7 @@ def test_a_defining_file_names_who_else_uses_each_table(repo, state):
 
 
 def test_users_are_listed_code_before_tests(repo, state):
-    from gingugu.xray import table_hook
+    from gingugu_xray import table_hook
 
     shown = table_hook._files(["tests/a.py", "z/b.py", "tests/a.py"])
     assert shown.startswith("z/b.py, tests/a.py")
@@ -88,7 +88,7 @@ def test_a_file_with_no_tables_has_no_tables_line(repo, state):
 
 
 def test_a_file_no_reader_handles_never_scans_the_repo(repo, state, monkeypatch):
-    from gingugu.xray import table_hook, table_map
+    from gingugu_xray import table_hook, table_map
 
     def boom(*a, **k):
         raise AssertionError("a README needs no table scan")
@@ -98,7 +98,7 @@ def test_a_file_no_reader_handles_never_scans_the_repo(repo, state, monkeypatch)
 
 
 def test_the_read_hook_stays_silent_on_a_partial_map(repo, state, monkeypatch):
-    from gingugu.xray import table_hook
+    from gingugu_xray import table_hook
 
     monkeypatch.setattr(table_hook, "BUDGET_S", 0)
     assert table_hook.file_line(repo, "app/repo.py", state) is None  # not "defined nowhere"

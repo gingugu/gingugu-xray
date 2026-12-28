@@ -11,8 +11,8 @@ import time
 
 import pytest
 
-from gingugu.xray import edit_note, literals, scan
-from gingugu.xray.scan import XrayError
+from gingugu_xray import edit_note, literals, scan
+from gingugu_xray.scan import XrayError
 from tests.test_xray_edit_hook import _payload, _repo
 from tests.test_xray_literals import CONTRACT
 from tests.test_xray_literals_bare import BARE

@@ -5,8 +5,8 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 
-from gingugu.xray.links.model import HOST, IMAGE, MAX_KEY_CHARS, RESOURCE
-from gingugu.xray.links.provides_util import Hit
+from gingugu_xray.links.model import HOST, IMAGE, MAX_KEY_CHARS, RESOURCE
+from gingugu_xray.links.provides_util import Hit
 
 _RES_TYPES = frozenset(
     {"aws_dynamodb_table", "aws_s3_bucket", "aws_sqs_queue", "aws_sns_topic",

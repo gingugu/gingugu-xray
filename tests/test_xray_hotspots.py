@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import history, hotspots, rank
-from gingugu.xray.hook_common import Graph
+from gingugu_xray import history, hotspots, rank
+from gingugu_xray.hook_common import Graph
 
 
 def _graph(files: dict[str, bool], links=(), packages=()) -> Graph:

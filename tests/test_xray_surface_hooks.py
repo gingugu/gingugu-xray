@@ -11,8 +11,8 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, hook_common, read_hook
-from gingugu.xray.scan import XrayError
+from gingugu_xray import edit_note, hook_common, read_hook
+from gingugu_xray.scan import XrayError
 from tests.test_xray_edit_hook import _payload, _repo
 
 FILES = {

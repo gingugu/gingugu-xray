@@ -15,7 +15,7 @@ import sys
 
 import pytest
 
-from gingugu.xray import extract, lang, scan
+from gingugu_xray import extract, lang, scan
 from tests.drift_fixtures import (  # noqa: F401 - no_git_env is an autouse fixture
     add_raw_entry,
     blob_oid,

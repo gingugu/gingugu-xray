@@ -2,7 +2,7 @@
 
 An adapter names the file extensions it parses and the manifest files it needs
 to resolve imports (``go.mod``, ``tsconfig.json``), and turns their bytes into
-a :class:`~gingugu.xray.model.LangResult`. ``extract`` does the reading, once,
+a :class:`~gingugu_xray.model.LangResult`. ``extract`` does the reading, once,
 for every adapter; an adapter never touches the disk, so it can only see what
 the scan already vetted (symlinks, size, paths outside the repo).
 

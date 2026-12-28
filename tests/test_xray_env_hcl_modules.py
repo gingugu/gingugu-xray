@@ -17,7 +17,7 @@ records nothing. Names and lines only, never a value.
 
 from __future__ import annotations
 
-from gingugu.xray import env_hcl, env_map
+from gingugu_xray import env_hcl, env_map
 
 ROUTER = """\
 module "lambda_router" {

@@ -8,9 +8,9 @@ leans on them. Pure: facts in, links out.
 
 from __future__ import annotations
 
-from gingugu.xray.links import join, model, ripple
-from gingugu.xray.links.join import RepoFacts
-from gingugu.xray.links.model import Fact
+from gingugu_xray.links import join, model, ripple
+from gingugu_xray.links.join import RepoFacts
+from gingugu_xray.links.model import Fact
 
 
 def F(kind, key, path="x", line=1, detail="", target=""):  # noqa: N802 - a fixture builder

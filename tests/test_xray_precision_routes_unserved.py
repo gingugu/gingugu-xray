@@ -29,9 +29,9 @@ a same-file call on another line to a missing route is still unserved.
 
 from __future__ import annotations
 
-from gingugu.xray import route_join as rj
-from gingugu.xray.links import model
-from gingugu.xray.route_join import Call
+from gingugu_xray import route_join as rj
+from gingugu_xray.links import model
+from gingugu_xray.route_join import Call
 
 
 def _s(route, path="api/srv.py", line=1, method="GET"):

@@ -14,8 +14,8 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray import surface_records
-from gingugu.xray.lang import go_symbols_walk, golang
+from gingugu_xray import surface_records
+from gingugu_xray.lang import go_symbols_walk, golang
 
 A = golang.ADAPTER
 

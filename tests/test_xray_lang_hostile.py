@@ -10,11 +10,11 @@ import time
 
 import pytest
 
-from gingugu.xray import extract, validate
-from gingugu.xray.lang.golang import ADAPTER as GO
-from gingugu.xray.lang.python import ADAPTER as PY
-from gingugu.xray.lang.ts_config import leaves
-from gingugu.xray.lang.typescript import ADAPTER as TS
+from gingugu_xray import extract, validate
+from gingugu_xray.lang.golang import ADAPTER as GO
+from gingugu_xray.lang.python import ADAPTER as PY
+from gingugu_xray.lang.ts_config import leaves
+from gingugu_xray.lang.typescript import ADAPTER as TS
 from tests.xray_lang_fixtures import _repo, edges, run_adapter
 
 
@@ -149,7 +149,7 @@ def test_not_being_a_git_repo_is_still_an_error(tmp_path):
 
 
 def test_a_node_name_the_brain_would_refuse_is_never_shipped(tmp_path, fake, monkeypatch):
-    from gingugu.xray.model import FileInfo
+    from gingugu_xray.model import FileInfo
     from tests.xray_lang_fixtures import FakeAdapter
 
     real = FakeAdapter.extract

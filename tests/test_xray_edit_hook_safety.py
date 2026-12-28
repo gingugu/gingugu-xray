@@ -12,7 +12,7 @@ import time
 
 import pytest
 
-from gingugu.xray import edit_hook
+from gingugu_xray import edit_hook
 from tests.test_xray_edit_hook import BASIC, _payload, _repo
 
 

@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray import surface_route as sr
-from gingugu.xray.lang import golang
+from gingugu_xray import surface_route as sr
+from gingugu_xray.lang import golang
 
 A = golang.ADAPTER
 

@@ -21,7 +21,7 @@ __all__ = ["can_read", "namespace", "require_write", "scar_hits", "state_dir", "
 
 
 def _import():
-    from .. import xray_host
+    import gingugu.xray_host as xray_host
 
     return xray_host
 

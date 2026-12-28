@@ -9,8 +9,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import surface_records, symbols_walk
-from gingugu.xray.lang import python
+from gingugu_xray import surface_records, symbols_walk
+from gingugu_xray.lang import python
 
 
 def _walk(src: str) -> dict:

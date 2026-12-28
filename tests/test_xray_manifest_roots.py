@@ -23,8 +23,8 @@ root imports against it first (``ModuleIndex.view``, deepest root first).
 
 from __future__ import annotations
 
-from gingugu.xray import surface_tool
-from gingugu.xray.lang import python
+from gingugu_xray import surface_tool
+from gingugu_xray.lang import python
 from tests.test_xray_edit_hook import _repo
 
 BASE = "src/backend/base/"

@@ -35,7 +35,7 @@ mounts nothing.
 
 from __future__ import annotations
 
-from gingugu.xray.lang import python
+from gingugu_xray.lang import python
 
 A = python.ADAPTER
 

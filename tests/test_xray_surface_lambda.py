@@ -15,8 +15,8 @@ import json
 
 import pytest
 
-from gingugu.xray import surface, surface_catalog, surface_records, symbols_walk
-from gingugu.xray.lang import python
+from gingugu_xray import surface, surface_catalog, surface_records, symbols_walk
+from gingugu_xray.lang import python
 
 
 def _entries(src: str) -> list:

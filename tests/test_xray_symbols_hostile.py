@@ -14,7 +14,7 @@ import time
 
 import pytest
 
-from gingugu.xray import edit_hook, hook_common, symbols, symbols_walk
+from gingugu_xray import edit_hook, hook_common, symbols, symbols_walk
 from tests.test_xray_edit_hook import _payload, _repo
 from tests.test_xray_symbols_wiring import SYM
 
@@ -100,7 +100,7 @@ def test_a_multi_line_edit_lands_in_a_crlf_file(tmp_path, state):
 
 
 def test_the_edited_file_is_read_with_a_cap(tmp_path, state, monkeypatch):
-    from gingugu.xray import edit_symbols
+    from gingugu_xray import edit_symbols
 
     repo = _repo(tmp_path, SYM)
     monkeypatch.setattr(edit_symbols, "MAX_READ_BYTES", 10)

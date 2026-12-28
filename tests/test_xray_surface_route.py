@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import surface_route as sr
+from gingugu_xray import surface_route as sr
 
 
 @pytest.mark.parametrize(

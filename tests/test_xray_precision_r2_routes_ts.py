@@ -26,7 +26,7 @@ express.static('p'))`` (a call, not an inline function) makes no entry.
 
 from __future__ import annotations
 
-from gingugu.xray.lang import typescript
+from gingugu_xray.lang import typescript
 
 A = typescript.ADAPTER
 

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import edit_note, read_hook
+from gingugu_xray import edit_note, read_hook
 from tests.test_xray_edit_hook import _payload, _repo
 from tests.test_xray_env_map import FILES
 
@@ -122,13 +122,13 @@ def test_the_switch_off_silences_both(repo, state, monkeypatch):
 
 
 def test_where_a_name_is_set_lists_config_before_tests():
-    from gingugu.xray import env_hook
+    from gingugu_xray import env_hook
 
     assert env_hook._locs([("tests/a.py", 1), ("z/deploy.yml", 2)]).startswith("z/deploy.yml:2")
 
 
 def test_a_file_no_reader_handles_never_scans_the_repo(repo, state, monkeypatch):
-    from gingugu.xray import env_hook, env_map
+    from gingugu_xray import env_hook, env_map
 
     def boom(*a, **k):
         raise AssertionError("a README needs no env scan")

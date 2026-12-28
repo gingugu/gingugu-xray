@@ -41,8 +41,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import surface, symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import surface, symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 
 SCALAR = "sqlalchemy.orm.Session.scalar"
 EXECUTE = "sqlalchemy.orm.Session.execute"

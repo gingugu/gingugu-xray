@@ -14,8 +14,8 @@ import json
 
 import pytest
 
-from gingugu.xray import symbols
-from gingugu.xray.lang import golang
+from gingugu_xray import symbols
+from gingugu_xray.lang import golang
 
 A = golang.ADAPTER
 MOD = {"go.mod": "module example.com/app\n\ngo 1.22\n"}

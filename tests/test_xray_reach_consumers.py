@@ -24,8 +24,8 @@ from __future__ import annotations
 
 import ast
 
-from gingugu.xray import dep_reach, edit_note, surface, symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import dep_reach, edit_note, surface, symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 from tests.test_xray_edit_hook import _repo
 from tests.test_xray_surface_hooks import _edited, _surface, _warm, state  # noqa: F401
 

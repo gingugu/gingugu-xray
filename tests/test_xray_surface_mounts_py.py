@@ -26,8 +26,8 @@ from __future__ import annotations
 
 import json
 
-from gingugu.xray import symbols_walk
-from gingugu.xray.lang import python
+from gingugu_xray import symbols_walk
+from gingugu_xray.lang import python
 
 A = python.ADAPTER
 

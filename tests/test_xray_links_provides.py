@@ -12,8 +12,8 @@ import time
 
 import pytest
 
-from gingugu.xray.links import model, provides
-from gingugu.xray.links.model import HOST, IMAGE, PACKAGE, RESOURCE, ROUTE
+from gingugu_xray.links import model, provides
+from gingugu_xray.links.model import HOST, IMAGE, PACKAGE, RESOURCE, ROUTE
 
 
 def keys(files: dict[str, str], kind: str) -> set[str]:

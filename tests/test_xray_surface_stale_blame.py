@@ -7,7 +7,7 @@ newly reachable sink counts only when its path crosses a definition in that file
 
 from __future__ import annotations
 
-from gingugu.xray import edit_note
+from gingugu_xray import edit_note
 from tests.test_xray_edit_hook import _repo
 from tests.test_xray_surface_hooks import FILES, _edited, _surface, _warm
 from tests.test_xray_surface_hooks import state as _state

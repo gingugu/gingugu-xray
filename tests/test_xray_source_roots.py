@@ -14,8 +14,8 @@ A file resolves against its own inferred root first, then the repo-wide index.
 
 from __future__ import annotations
 
-from gingugu.xray.lang.python import ADAPTER
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray.lang.python import ADAPTER
+from gingugu_xray.resolve import ModuleIndex
 
 
 def _extract(files: dict[str, str]):

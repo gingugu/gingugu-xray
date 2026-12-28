@@ -22,7 +22,7 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import symbols_walk
+from gingugu_xray import symbols_walk
 
 
 def _walk(src: str) -> dict:

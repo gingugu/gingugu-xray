@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import literals
+from gingugu_xray import literals
 from tests.test_xray_edit_hook import _repo
 
 # --- changed_bare: Python keyword arguments -----------------------------------------

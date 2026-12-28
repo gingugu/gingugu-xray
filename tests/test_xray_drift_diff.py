@@ -17,7 +17,7 @@ Each list is sorted, so the same two graphs always give the same answer.
 
 from __future__ import annotations
 
-from gingugu.xray import drift
+from gingugu_xray import drift
 from tests.drift_fixtures import commit, git, graph, make_repo, no_git_env  # noqa: F401
 
 # --- cycles ---------------------------------------------------------------

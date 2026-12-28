@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from gingugu.xray import dep_imports, dep_tool, host
+from gingugu_xray import dep_imports, dep_tool, host
 from tests.test_xray_deps_hooks import FILES
 from tests.test_xray_edit_hook import _repo
 

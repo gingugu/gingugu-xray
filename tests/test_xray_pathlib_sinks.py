@@ -27,8 +27,8 @@ from __future__ import annotations
 import ast
 import json
 
-from gingugu.xray import symbols, symbols_walk
-from gingugu.xray.resolve import ModuleIndex
+from gingugu_xray import symbols, symbols_walk
+from gingugu_xray.resolve import ModuleIndex
 
 WRITES = (
     "write_text write_bytes unlink rmdir rename replace touch chmod symlink_to hardlink_to"
