@@ -10,6 +10,8 @@ Recently Completed. Note anything blocked, and on what. -->
   Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
   understands the code, and says the tool, command and hooks are implemented here and wired in by
   gingugu. Matches gingugu #266. Wording only.
+- **Lint skips the hook kit (2026-12-28, `docs/rebrand-positioning`).** `ruff` and `black` exclude
+  `.claude/`, as gingugu does: those files are written by `gingugu harness`, not part of the package.
 
 ## Recently Completed
 
