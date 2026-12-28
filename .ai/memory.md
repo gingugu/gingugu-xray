@@ -6,8 +6,40 @@ and current; update it whenever any of those change. -->
 
 ## Module Map
 
+Package `gingugu_xray` (`src/gingugu_xray/`, 213 modules, each under 300 lines). Tests in `tests/` (155 test modules, about 2,230 tests) need no gingugu.
+
+| Area | Modules | What it holds |
+|---|---|---|
+| The door | `host.py`, `util.py` | `host.py` is the only module that names gingugu: state dir, version, project namespace, scar hits, namespace grants. `util.py` holds `utcnow_iso` and `safe_session`, byte-identical to gingugu's |
+| Command | `cli.py` | The `gingugu-xray` command (`run`) and `gingugu xray` (`main`): `brief`, `history`, `blindspots`, `docs`, `env`, `tables`, `deps`, `routes`, `surface`, `unused`, `links`, `variants`, `drift`, `score` |
+| Reading a checkout | `scan.py`, `extract.py`, `model.py`, `resolve.py`, `resolve_walk.py`, `parse_cache.py`, `local.py` | Read sources and manifests from disk (untrusted), build the import graph, cache parses by content. `extract.EXTRACTOR_VERSION` invalidates older graphs |
+| Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `terraform*.py` (own scanner) |
+| Graph math | `rank.py`, `hotspots.py`, `history.py` | Directed rank, blast, churn, co-change, blind spots |
+| Symbols | `symbols*.py` | Definitions, calls and call resolution (the symbol graph), value use, dispatch |
+| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them |
+| Fact maps | `env_*.py`, `table_*.py`, `dep_*.py`, `docs_*.py`, `file_facts.py` | Env vars, DB tables, third-party packages, doc citations |
+| Cross-repo | `links/`, `variants*.py`, `repo_id.py` | What sibling checkouts depend on, near-copies and their drift |
+| Change over time | `drift*.py`, `brief.py` | Structure across a revision range, the brief for a change |
+| Tools | `*_tool.py` | One answer per command or `code_xray` action |
+| Hooks | `read_hook.py`, `edit_hook.py`, `edit_note.py`, `bash_hook.py`, `*_hook.py`, `hook_common.py`, `tool_xray.py`, `shown.py` | Notes for an editor session: map on read, warning before a blind edit, note after an edit, writes made by a shell command |
+| Brain side | `store.py`, `validate.py`, `scars.py`, `scar_query.py`, `board_brief.py`, `board_nudge.py` | Snapshots stored on a gingugu brain, scar tissue from memories, briefs on board posts. Only meaningful with gingugu |
+| Self-scoring | `ledger.py`, `ledger_runs.py` | Test predictions scored against the tests that failed |
+
 ## Public Interfaces
+
+- **Command:** `gingugu-xray <command>` (entry point `gingugu_xray.cli:run`). Exit 0 ok, 1 on a git or X-ray failure, 2 on bad usage.
+- **Host contract:** `host.__all__` is `state_dir`, `version`, `namespace`, `scar_hits`, `can_read`, `require_write`. gingugu answers each one in its `gingugu/xray_host.py`. A new question is added on both sides in the same release pair.
+- **Imported by gingugu:** `cli.main`, the hook modules, the `*_tool` modules, `store`, `local`, `summary`, `scar_query`. gingugu pins `gingugu-xray>=0.1,<0.2`, so a breaking change to any of these is a minor bump here and a pin change there.
+- **Switches:** `GINGUGU_XRAY_STATE` (standalone state root, absolute), `MEMORY_XRAY_REPOS` (folders searched for sibling checkouts), and the on/off switches `MEMORY_XRAY_MAP`, `_HISTORY`, `_SURFACE`, `_TRIPWIRE`, `_ROUTES`, `_TABLES`, `_ENV`, `_DEPS`, `_DOCS`, `_LINKS`, `_SCARS`, `_BOARD`.
 
 ## Data Model
 
+- **Nothing is stored in the repo being read.**
+- **State directory** (owner-only): with gingugu, `hook-sessions` beside the memory database; standalone, an `xray-state` folder under `GINGUGU_XRAY_STATE` or the platform data directory. It holds the parse cache, the per-repo graph cache, the history cache, per-file fact caches, the links cache, per-session "already shown" records and `xray-ledger.jsonl`.
+- **Every cache is untrusted input** when read back and is shape-checked before use.
+- **Snapshots** (files, edges, rank) live in gingugu's memory database, in tables gingugu owns (`xray_snapshots`, `xray_files`, `xray_edges`, its `migrations/xray.py`). `store.py` reads and writes them through the namespace grants `host` supplies. There is no snapshot store without gingugu.
+
 ## Release State
+
+- Current version: **0.1.0** (PyPI, 2026-12-27). First release as its own package: X-ray moved out of gingugu with its history (gingugu 0.70.0 is the first gingugu that depends on it).
+- Released by pushing a `v*` tag: `.github/workflows/release.yml` tests, checks the tag against the package version, builds and publishes through PyPI trusted publishing, then cuts the GitHub release from `CHANGELOG.md`.

@@ -6,6 +6,17 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
+- Nothing in flight.
+
 ## Recently Completed
 
+- **Knowledge base filled in (2026-12-27).** The `.ai/` files describe the package as it stands at 0.1.0.
+- **README on the project template (2026-12-27, #1, #2).** `README.md` follows `docs/templates/readme-template.md`; `CLAUDE.md` says every README does.
+- **0.1.0 released (2026-12-27).** X-ray stands as its own package: import name `gingugu_xray`, command `gingugu-xray`, CI on Linux, macOS and Windows, trusted-publishing release workflow.
+
 ## Backlog
+
+- The parse cache header is keyed on the host's version (`host.version()`); it should key on this package's own version.
+- `gingugu-xray --help` prints its program name as `gingugu xray`.
+- No branch protection on `main` yet.
+- The PyPI project page shows the 0.1.0 README until the next release.

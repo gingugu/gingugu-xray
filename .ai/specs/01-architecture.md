@@ -7,6 +7,27 @@ changes, or a decision is made. -->
 
 ## Overview
 
+X-ray reads a git checkout and answers structural questions about it: what a file reaches, who calls it, what an edit can break. It is static analysis only; nothing in the repo being read is imported or run. It is a gingugu add-on that also runs on its own.
+
+The pipeline is: `scan` reads files (declining anything unsafe and naming what it declined), a language adapter in `lang/` parses each file into records, `extract` links the records into an import graph, `symbols` and the per-language linkers add a call graph on top, and the maps and tools answer one question each from those graphs. Hooks reuse the same cached graph to say something useful while an editor session reads and edits.
+
 ## Modules
 
+See the module map in `.ai/memory.md`. The layers, bottom up:
+
+1. **Host door** (`host.py`): everything X-ray needs from outside.
+2. **Reading** (`scan`, `lang/`, `parse_cache`): files to per-file records. Parsing depends only on a file's bytes and extension, so it is cached by content.
+3. **Linking** (`extract`, `resolve`, `symbols*`, per-language linkers): records to an import graph and a call graph.
+4. **Maps** (`surface*`, `route_*`, `env_*`, `table_*`, `dep_*`, `docs_*`, `links/`, `history`): one view of the repo each.
+5. **Answers** (`*_tool`, `brief`, `drift`, `summary`): what a command or a `code_xray` action returns.
+6. **Hooks** (`*_hook`, `tool_xray`): the same answers, cut down to a line or two for an editor session.
+
 ## Key Decisions
+
+- **One-way dependency on gingugu.** Only `host.py` names gingugu; a test (`tests/test_host_fence.py`) fails if any other module does. Rejected: importing gingugu modules where convenient, which is what made X-ray impossible to ship separately.
+- **Fail closed at the door.** Only "gingugu is not installed" (`ModuleNotFoundError` naming `gingugu`) means standalone. A gingugu that is installed but cannot supply `xray_host` raises, so grants are never skipped by accident.
+- **X-ray keeps using the gingugu database.** Snapshots stay in gingugu's memory database and the tables stay gingugu's. Rejected: a store of its own, which would have dropped remote snapshots and namespace grants.
+- **Standalone state is always a folder of X-ray's own** (`xray-state`) under an absolute path, because hooks sweep `xray-*` entries in the state directory.
+- **Path-based resolution, no execution.** Imports resolve from where files sit and from manifests (`go.mod`, `tsconfig`, `package.json`). The checkout is untrusted: symlinks out of the repo, oversized files and git config that runs programs are all declined.
+- **Unresolved calls are counted, never hidden.** Where a language defeats static reading, the answer says the number is a lower bound.
+- **Tests that need a brain live in gingugu.** This repo's suite must pass with no gingugu installed.
