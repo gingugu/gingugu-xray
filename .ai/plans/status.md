@@ -6,9 +6,10 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`, local).** The
-  Overview calls gingugu "the brain your coding agents share" and X-ray the part that understands the
-  code, matching gingugu's `docs/rebrand-positioning`. One sentence; nothing else changes.
+- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`).** The
+  Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
+  understands the code, and says the tool, command and hooks are implemented here and wired in by
+  gingugu. Matches gingugu #266. Wording only.
 
 ## Recently Completed
 

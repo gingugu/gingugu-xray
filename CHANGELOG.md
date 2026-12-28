@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The README describes gingugu as the brain your coding agents share, and X-ray
+  as the part of it that understands the code. Wording only.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
