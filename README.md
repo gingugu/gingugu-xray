@@ -1,79 +1,222 @@
-# gingugu-xray
+# 🩻 gingugu-xray
 
-Codebase X-ray for [gingugu](https://github.com/gingugu/gingugu): what a file
-reaches, who calls it, and what an edit can break, read straight from a git
-checkout. No config files, no index to maintain, nothing stored in your repo.
+<div align="center">
 
-X-ray is a gingugu add-on. Installing gingugu installs it, and that is how most
-people use it: the `code_xray` MCP tool, the `gingugu xray` command and the
-editor hooks all come from this package. It also runs on its own.
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB.svg?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
+[![PyPI](https://img.shields.io/pypi/v/gingugu-xray.svg?style=for-the-badge&logo=pypi&logoColor=white)](https://pypi.org/project/gingugu-xray/)
+[![tree-sitter](https://img.shields.io/badge/tree--sitter-0.26-6E9F18.svg?style=for-the-badge)](https://tree-sitter.github.io/tree-sitter/)
+[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg?style=for-the-badge)](https://github.com/psf/black)
 
-## What it answers
+*Codebase X-ray for gingugu: what a file reaches, who calls it, and what an edit can break* 🛠️
 
-| Command | Answer |
-| --- | --- |
-| `brief` | The changed files by rank, and what they reach together |
-| `history` | Hotspots, and files that change together without importing each other |
-| `blindspots` | Imported source that no test reaches |
-| `unused` | Definitions nothing calls: dead, used by tests only, or possibly external |
-| `surface` | Entry points (routes, handlers, commands) and the sinks they may reach |
-| `routes` | HTTP routes and the clients that call them |
-| `tables` | Database tables and the code that reads or writes them |
-| `env` | Environment variables: where each is read and where it is set |
-| `deps` | Third-party packages: who imports them and how far they reach |
-| `docs` | Which documents cite a file |
-| `links` | What other checkouts on this machine depend on in this one |
-| `variants` | Near-copies of a repository and where they diverge |
-| `drift` | How the structure changed across a revision range |
-| `score` | How well X-ray's own test predictions held up |
+</div>
 
-Python is read with the standard `ast` module. TypeScript, JavaScript and Go are
-read with tree-sitter. Terraform is read with a small scanner of its own.
+## Overview 🎯
+
+`gingugu-xray` reads a git checkout and answers the questions you ask before
+changing code: what does this file reach, who calls it, which tests cover it,
+what else breaks if it moves. It works straight from the source and the git
+log. No config files, no index to maintain, nothing written into your repo.
+
+X-ray is an add-on for [gingugu](https://github.com/gingugu/gingugu), the local
+memory server for AI coding assistants. Installing gingugu installs this
+package, and that is how most people use it: the `code_xray` MCP tool, the
+`gingugu xray` command and the editor hooks all come from here. It also runs on
+its own as the `gingugu-xray` command.
 
 Every answer is a static estimate. Calls are followed through callbacks, stored
 values and interfaces where the code makes the target knowable, and a result
 says so where it is a lower bound.
 
-## Install
+## Features ✨
 
-With gingugu (recommended):
+- **Brief**: the changed files by rank, and what they reach together
+- **History**: hotspots, and files that change together without importing each other
+- **Blind spots**: imported source that no test reaches
+- **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
+- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach
+- **Routes**: HTTP routes and the clients that call them
+- **Tables**: database tables and the code that reads, writes, defines or drops them
+- **Env**: environment variables, where each is read and where it is set
+- **Deps**: third-party packages, who imports them and how far they reach
+- **Docs**: which documents cite a file
+- **Links**: what other checkouts on this machine depend on in this one
+- **Variants**: near-copies of a repository and where they diverge
+- **Drift**: how the structure changed across a revision range
+- **Score**: how well X-ray's own test predictions held up
 
-```bash
-pip install gingugu
+## Architecture 🏗️
+
+```mermaid
+graph LR
+    subgraph gingugu-xray
+        A[Git checkout] -->|scan| B[Language readers]
+        B -->|facts| C[Import and call graph]
+        C -->|query| D[Maps and tools]
+        D -->|answers| E[CLI and hooks]
+        C -->|cache| F[State directory]
+    end
+    E -->|asks| G[host.py]
+    G -->|if installed| H[gingugu]
+
+    style A fill:#FF9900,stroke:#fff,stroke-width:2px
+    style B fill:#FF9900,stroke:#fff,stroke-width:2px
+    style C fill:#FF9900,stroke:#fff,stroke-width:2px
+    style D fill:#527FFF,stroke:#fff,stroke-width:2px
+    style E fill:#527FFF,stroke:#fff,stroke-width:2px
+    style F fill:#527FFF,stroke:#fff,stroke-width:2px
+    style G fill:#6E9F18,stroke:#fff,stroke-width:2px
+    style H fill:#6E9F18,stroke:#fff,stroke-width:2px
 ```
 
-On its own:
+### Components
 
-```bash
-pip install gingugu-xray
-gingugu-xray brief --range main..HEAD
-gingugu-xray unused --path path/to/checkout
-```
+| Component | Description |
+|-----------|-------------|
+| 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript and Go through tree-sitter; Terraform through a small scanner of its own |
+| 🌐 Import and call graph | Files, imports, definitions and calls, ranked by how much leans on each file |
+| 📊 Maps and tools | One map per question: routes, tables, env vars, dependencies, docs, surface, links, variants, drift |
+| 💾 State directory | Parse cache, graph cache and the prediction ledger, kept outside your repo |
+| 🔐 `host.py` | The one module that talks to gingugu. It asks for what only a brain can answer and answers for itself when gingugu is not installed |
 
-## With and without gingugu
+### With and without gingugu
 
 | | With gingugu | On its own |
-| --- | --- | --- |
+|---|---|---|
 | State (caches, ledger) | Beside the memory database | `GINGUGU_XRAY_STATE`, else the platform data directory |
 | Scar tissue (memories that name a file) | Yes | No |
 | Snapshots on a remote brain | Yes, under namespace grants | No |
 | `code_xray` MCP tool and editor hooks | Yes | No |
 
-X-ray never imports gingugu directly. One module, `gingugu_xray/host.py`, asks
-gingugu for the things only a brain can answer, and answers for itself when
-gingugu is not installed.
+## Prerequisites 📋
 
-## Development
+- Python >= 3.11
+- git on your `PATH`
+- [uv](https://docs.astral.sh/uv/) for development (optional for use)
+- gingugu >= 0.70 for the MCP tool, hooks and snapshots (optional)
 
-```bash
-uv sync
-uv run pytest -n auto
-uv run ruff check . && uv run black .
+## Quick Start 🚦
+
+1. Install with gingugu (recommended):
+   ```bash
+   pip install gingugu
+   gingugu xray brief --range main..HEAD
+   ```
+2. Or install it on its own:
+   ```bash
+   pip install gingugu-xray
+   ```
+3. Ask a question from inside a checkout:
+   ```bash
+   gingugu-xray brief --range main..HEAD
+   gingugu-xray unused --path path/to/checkout
+   gingugu-xray --help
+   ```
+
+## Project Structure 🗂️
+
+```
+.
+├── src/
+│   └── gingugu_xray/     # The package
+│       ├── cli.py        # The gingugu-xray command
+│       ├── host.py       # The one door to gingugu
+│       ├── scan.py       # Walks a checkout into a graph
+│       ├── symbols*.py   # Definitions, calls and call resolution
+│       ├── surface*.py   # Entry points and the sinks they reach
+│       ├── *_map.py      # Route, table, env, dependency and docs maps
+│       ├── *_tool.py     # One answer per command
+│       ├── *_hook.py     # Editor hook notes
+│       ├── lang/         # Python, TypeScript, Go and Terraform readers
+│       └── links/        # Cross-checkout links and variants
+├── tests/                # Tests that need no gingugu
+├── .github/
+│   └── workflows/        # CI and the PyPI release
+├── CHANGELOG.md
+└── pyproject.toml
 ```
 
-Tests that need a brain (the snapshot store, scar tissue, the MCP tool, the
-proxy) live in the gingugu repository.
+## Configuration ⚙️
 
-## License
+```bash
+GINGUGU_XRAY_STATE=/abs/path   # Standalone state root (absolute). X-ray uses an xray-state folder inside it
+MEMORY_XRAY_REPOS=~/code:~/work # Folders searched for sibling checkouts (links, variants, docs)
+MEMORY_XRAY_MAP=off            # Silence the map note on file reads
+MEMORY_XRAY_HISTORY=off        # Silence the history note
+MEMORY_XRAY_SURFACE=off        # Silence the surface note
+MEMORY_XRAY_TRIPWIRE=off       # Silence the edit warning
+MEMORY_XRAY_ROUTES=off         # Turn the route map off
+MEMORY_XRAY_TABLES=off         # Turn the table map off
+MEMORY_XRAY_ENV=off            # Turn the env map off
+MEMORY_XRAY_DEPS=off           # Turn the dependency map off
+MEMORY_XRAY_DOCS=off           # Turn the docs map off
+MEMORY_XRAY_LINKS=off          # Turn cross-checkout links off
+MEMORY_XRAY_SCARS=off          # Turn scar tissue off (gingugu only)
+MEMORY_XRAY_BOARD=off          # Turn the board brief off (gingugu only)
+```
 
-See [LICENSE](LICENSE).
+Every switch is on by default; `0`, `off` or `false` turns it off.
+
+## Development 💻
+
+- Install: `uv sync`
+- Tests: `uv run pytest -n auto`
+- Format and lint: `uv run ruff check . && uv run black .` (line length 100)
+- Modules stay under 300 lines; split early
+- Only `host.py` may name gingugu. A test enforces it
+- Tests that need a brain (the snapshot store, scar tissue, the MCP tool, the
+  proxy) live in the gingugu repository
+
+## Monitoring & Logging 📊
+
+- `gingugu-xray score` reads the local prediction ledger: of the test files that
+  failed after an edit, how many X-ray had predicted
+- Every answer names what it could not see, and says where a number is a lower bound
+- Exit codes: `0` ok, `1` on a git or X-ray failure, `2` on bad usage
+- No telemetry. Nothing leaves your machine
+
+## Security 🔒
+
+- Read-only on your checkout: X-ray never writes into the repo it reads
+- No network calls and no accounts
+- State lives outside the repo, in a folder of its own, and every cache is
+  treated as untrusted input when read back
+- With gingugu, snapshots on a remote brain follow namespace grants, and a
+  gingugu that cannot answer for the host fails closed
+
+## Infrastructure Modules 🏗️
+
+The package has no infrastructure to deploy. Its parts:
+
+- **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Terraform)
+- **`links/`**: what sibling checkouts depend on, and how near-copies diverge
+- **Maps**: routes, tables, env vars, dependencies and docs, each with a hook and a tool
+- **Surface and symbols**: entry points, call resolution and reach
+
+## Troubleshooting 🔍
+
+### Common Issues
+1. **A map says it is off**
+   - A `MEMORY_XRAY_*` switch is set to `off` in your environment
+   - Unset it, or set it to `on`
+
+2. **`links` or `variants` finds no other checkouts**
+   - X-ray only searches a few common folders under your home directory
+   - List the folders that hold your checkouts in `MEMORY_XRAY_REPOS`
+
+3. **No scar tissue, snapshots or `code_xray` tool**
+   - Those need a brain
+   - Install gingugu; it brings this package with it
+
+### Debug Mode
+Run the command with `--help` to see its options, and check the exit code: `1`
+prints the git or X-ray failure it hit, `2` prints the usage error. To start
+from a clean slate, point `GINGUGU_XRAY_STATE` at an empty absolute path.
+
+---
+
+<div align="center">
+
+**[ [Back to Top](#-gingugu-xray) ]**
+
+</div>
