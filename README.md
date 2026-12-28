@@ -76,7 +76,7 @@ graph LR
 | 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript and Go through tree-sitter; Terraform through a small scanner of its own |
 | 🌐 Import and call graph | Files, imports, definitions and calls, ranked by how much leans on each file |
 | 📊 Maps and tools | One map per question: routes, tables, env vars, dependencies, docs, surface, links, variants, drift |
-| 💾 State directory | Parse cache, graph cache and the prediction ledger, kept outside your repo |
+| 💾 State directory | Parse cache and graph caches, kept outside your repo, with the prediction ledger beside them |
 | 🔐 `host.py` | The one module that talks to gingugu. It asks for what only a brain can answer and answers for itself when gingugu is not installed |
 
 ### With and without gingugu
@@ -121,14 +121,16 @@ graph LR
 │   └── gingugu_xray/     # The package
 │       ├── cli.py        # The gingugu-xray command
 │       ├── host.py       # The one door to gingugu
-│       ├── scan.py       # Walks a checkout into a graph
+│       ├── scan.py       # Lists and reads a checkout's files
+│       ├── extract.py    # Builds the import graph
 │       ├── symbols*.py   # Definitions, calls and call resolution
 │       ├── surface*.py   # Entry points and the sinks they reach
 │       ├── *_map.py      # Route, table, env, dependency and docs maps
 │       ├── *_tool.py     # One answer per command
 │       ├── *_hook.py     # Editor hook notes
 │       ├── lang/         # Python, TypeScript, Go and Terraform readers
-│       └── links/        # Cross-checkout links and variants
+│       ├── variants*.py  # Near-copies of a repo and their drift
+│       └── links/        # Cross-checkout links
 ├── tests/                # Tests that need no gingugu
 ├── .github/
 │   └── workflows/        # CI and the PyPI release
@@ -139,12 +141,12 @@ graph LR
 ## Configuration ⚙️
 
 ```bash
-GINGUGU_XRAY_STATE=/abs/path   # Standalone state root (absolute). X-ray uses an xray-state folder inside it
-MEMORY_XRAY_REPOS=~/code:~/work # Folders searched for sibling checkouts (links, variants, docs)
-MEMORY_XRAY_MAP=off            # Silence the map note on file reads
+GINGUGU_XRAY_STATE=/abs/path   # Standalone state root (absolute). Caches go in an xray-state folder inside it, the ledger beside that
+MEMORY_XRAY_REPOS=~/code:~/work # Folders searched for sibling checkouts (path-separator list; `;` on Windows)
+MEMORY_XRAY_MAP=off            # Turn the read hook off: map, history, surface and per-file notes
 MEMORY_XRAY_HISTORY=off        # Silence the history note
 MEMORY_XRAY_SURFACE=off        # Silence the surface note
-MEMORY_XRAY_TRIPWIRE=off       # Silence the edit warning
+MEMORY_XRAY_TRIPWIRE=off       # Turn the edit hooks off: the stop before a blind edit, the note after, shell-write detection, test-run recording
 MEMORY_XRAY_ROUTES=off         # Turn the route map off
 MEMORY_XRAY_TABLES=off         # Turn the table map off
 MEMORY_XRAY_ENV=off            # Turn the env map off
@@ -163,7 +165,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 - Tests: `uv run pytest -n auto`
 - Format and lint: `uv run ruff check . && uv run black .` (line length 100)
 - Modules stay under 300 lines; split early
-- Only `host.py` may name gingugu. A test enforces it
+- Only `host.py` may import gingugu. A test enforces it
 - Tests that need a brain (the snapshot store, scar tissue, the MCP tool, the
   proxy) live in the gingugu repository
 
@@ -173,14 +175,15 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
   failed after an edit, how many X-ray had predicted
 - Every answer names what it could not see, and says where a number is a lower bound
 - Exit codes: `0` ok, `1` on a git or X-ray failure, `2` on bad usage
-- No telemetry. Nothing leaves your machine
+- No telemetry. On its own, nothing leaves your machine
+- `score` has data only under gingugu, whose hooks record the predictions and test runs
 
 ## Security 🔒
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
-- No network calls and no accounts
-- State lives outside the repo, in a folder of its own, and every cache is
-  treated as untrusted input when read back
+- No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
+- State lives outside the repo, and every cache is treated as untrusted input
+  when read back
 - With gingugu, snapshots on a remote brain follow namespace grants, and a
   gingugu that cannot answer for the host fails closed
 
@@ -189,7 +192,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 The package has no infrastructure to deploy. Its parts:
 
 - **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Terraform)
-- **`links/`**: what sibling checkouts depend on, and how near-copies diverge
+- **`links/`** and **`variants`**: what sibling checkouts depend on, and how near-copies diverge
 - **Maps**: routes, tables, env vars, dependencies and docs, each with a hook and a tool
 - **Surface and symbols**: entry points, call resolution and reach
 

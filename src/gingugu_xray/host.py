@@ -4,7 +4,7 @@ X-ray is a gingugu add-on: it keeps its caches beside the memory DB, stores its
 snapshots in that DB under gingugu's namespace grants, and reads a file's scar
 tissue from the memories. Every one of those questions is asked here and answered
 by ``gingugu.xray_host``, so no other X-ray module imports anything from outside
-the package (``tests/test_xray_host_fence.py`` holds that line).
+the package (``tests/test_host_fence.py`` holds that line).
 
 Without gingugu installed X-ray still works on a checkout: its own state
 directory, no scars, and nobody to refuse a snapshot.

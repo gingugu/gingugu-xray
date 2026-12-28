@@ -24,10 +24,10 @@ See the module map in `.ai/memory.md`. The layers, bottom up:
 
 ## Key Decisions
 
-- **One-way dependency on gingugu.** Only `host.py` names gingugu; a test (`tests/test_host_fence.py`) fails if any other module does. Rejected: importing gingugu modules where convenient, which is what made X-ray impossible to ship separately.
+- **One-way dependency on gingugu.** Only `host.py` imports gingugu; a test (`tests/test_host_fence.py`) fails if any other module does. The name still appears as text in `cli.py` (the program name) and `parse_cache.py` (a cache header key). Rejected: importing gingugu modules where convenient, which is what made X-ray impossible to ship separately.
 - **Fail closed at the door.** Only "gingugu is not installed" (`ModuleNotFoundError` naming `gingugu`) means standalone. A gingugu that is installed but cannot supply `xray_host` raises, so grants are never skipped by accident.
 - **X-ray keeps using the gingugu database.** Snapshots stay in gingugu's memory database and the tables stay gingugu's. Rejected: a store of its own, which would have dropped remote snapshots and namespace grants.
 - **Standalone state is always a folder of X-ray's own** (`xray-state`) under an absolute path, because hooks sweep `xray-*` entries in the state directory.
-- **Path-based resolution, no execution.** Imports resolve from where files sit and from manifests (`go.mod`, `tsconfig`, `package.json`). The checkout is untrusted: symlinks out of the repo, oversized files and git config that runs programs are all declined.
+- **Path-based resolution, no execution.** Imports resolve from where files sit and from manifests (`go.mod`, `tsconfig`, `package.json`). The checkout is untrusted: symlinks out of the repo and oversized files (2 MB a file, 256 MB in all) are declined, and git runs with `core.fsmonitor` forced off, since a repo's config can point it at a program. `links` also diffs with no external diff or textconv driver. Other config-driven programs (clean and smudge filters) are not switched off.
 - **Unresolved calls are counted, never hidden.** Where a language defeats static reading, the answer says the number is a lower bound.
 - **Tests that need a brain live in gingugu.** This repo's suite must pass with no gingugu installed.

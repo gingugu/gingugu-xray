@@ -8,16 +8,16 @@ pass before a PR. Update when any of them change. -->
 
 - Python 3.11+, type hints on public functions, `ruff` and `black` clean at line length 100.
 - A module stays under 300 lines; split early.
-- Only `host.py` may name gingugu.
-- **Every language X-ray parses.** A surface covers Python, TypeScript/JavaScript and Go as far as static reading can take each one. No extension gates: test-file rules go through `lang.is_test`. A language a surface cannot serve is named in its output.
+- Only `host.py` may import gingugu.
+- **Every language X-ray parses.** A surface covers Python, TypeScript/JavaScript and Go as far as static reading can take each one. No extension gates: test-file rules go through `lang.is_test`, test-name ranking through `hook_common._is_test_name`, and `links` has its own `links.model.is_test`. A language a surface cannot serve is named in its output.
 - **Gaps are counted, never hidden.** An unresolved call is counted and the answer says its number is a lower bound.
 - The checkout, every cache and every hook payload are untrusted input: validate shape before use, never execute, never follow a path out of the repo.
-- A hook never raises and never blocks a session on its own failure.
+- A hook never breaks a session on its own failure: each catches the failures it expects (`XrayError`, `ValueError`, `OSError`) and gingugu's hook entry points catch the rest.
 - A change to what a parse or graph contains bumps `extract.EXTRACTOR_VERSION`.
 
 ## Testing
 
-- `uv run pytest -n auto`. The suite must pass with no gingugu installed; `tests/conftest.py` points state at a temp directory and keeps real sibling checkouts and a real brain out.
+- `uv run pytest -n auto`. The suite must pass with no gingugu installed; `tests/conftest.py` points state at a temp directory (`GINGUGU_XRAY_STATE`), switches scar tissue off and keeps real sibling checkouts out. `GINGUGU_XRAY_STATE` only applies when gingugu is not installed, which is how CI runs; with gingugu installed in the same environment the host's state directory is used instead.
 - No change without tests for the changed surface, for each language it covers.
 - Measure a linker change on real repositories per language before review, not only on fixtures.
 - A test that needs a database, the MCP server, the proxy or a hook entry point belongs in the gingugu repository.

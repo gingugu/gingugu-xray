@@ -22,9 +22,9 @@ Update when a feature ships, gets blocked, or is descoped. -->
 | `drift` | How the structure changed across a revision range |
 | `score` | How X-ray's test predictions fared against the tests that failed |
 
-Python is read with `ast`, TypeScript, JavaScript and Go with tree-sitter, Terraform with a scanner of its own. `score` reads pytest, vitest, jest and `go test` runs.
+Python is read with `ast`, TypeScript, JavaScript and Go with tree-sitter, Terraform with a scanner of its own. `score` reads pytest, vitest, jest, `go test`, `gotestsum` and `npm`/`pnpm`/`yarn`/`bun test` runs.
 
-With gingugu the same answers are `code_xray` actions, alongside `blast`, `overview`, `importers`, `callers`, `refresh` and `ingest`, which answer from a stored snapshot. The editor hooks (map on read, warning before a blind edit, note after an edit, shell-write detection) run only under gingugu.
+With gingugu the same answers, except `score`, are `code_xray` actions. `code_xray` adds `blast`, `overview` and `importers`, answered from a stored snapshot, `callers`, computed from the disk, and `refresh` and `ingest`, which write a snapshot. The editor hooks run only under gingugu: the map on read, a denial of a blind edit to a file other files import, the note after an edit, shell-write detection, and a denial that asks a board handoff to name its range.
 
 ## Shipped
 
@@ -32,5 +32,5 @@ With gingugu the same answers are `code_xray` actions, alongside `blast`, `overv
 
 ## Blocked or Descoped
 
-- **Standalone has no scar tissue, no snapshots, no MCP tool and no hooks.** Each needs a brain; install gingugu for them.
+- **Standalone has no scar tissue, no snapshots, no MCP tool and no hooks.** Each needs a brain; install gingugu for them. `score` is empty standalone too, since only the hooks record predictions and test runs.
 - **Installed packages are not read into.** A call that lands in a dependency is an external call, so reach stops there.

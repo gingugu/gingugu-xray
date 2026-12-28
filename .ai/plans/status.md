@@ -19,4 +19,7 @@ Recently Completed. Note anything blocked, and on what. -->
 - The parse cache header is keyed on the host's version (`host.version()`); it should key on this package's own version.
 - `gingugu-xray --help` prints its program name as `gingugu xray`.
 - No branch protection on `main` yet.
+- Security check: `git status` (`bash_state.py`) and `git diff HEAD` (`brief.py`) run in an untrusted checkout with clean and smudge filters left on; confirm whether a repo-configured filter can run, and switch it off if so.
+- `tests/conftest.py` isolates state only when gingugu is not installed; make it hold with gingugu in the same environment.
+- README does not list the command flags (`--json`, `--limit`, `--files`, `links --warm`, `deps --package`).
 - The PyPI project page shows the 0.1.0 README until the next release.
