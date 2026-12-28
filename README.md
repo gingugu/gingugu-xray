@@ -18,11 +18,12 @@ changing code: what does this file reach, who calls it, which tests cover it,
 what else breaks if it moves. It works straight from the source and the git
 log. No config files, no index to maintain, nothing written into your repo.
 
-X-ray is an add-on for [gingugu](https://github.com/gingugu/gingugu), the local
-memory server for AI coding assistants. Installing gingugu installs this
-package, and that is how most people use it: the `code_xray` MCP tool, the
-`gingugu xray` command and the editor hooks all come from here. It also runs on
-its own as the `gingugu-xray` command.
+X-ray is an add-on for [gingugu](https://github.com/gingugu/gingugu), the brain
+your coding agents share. It is the part that understands the code. Installing
+gingugu installs this package, and that is how most people use it: the
+`code_xray` MCP tool, the `gingugu xray` command and the editor hooks are all
+implemented here, and gingugu wires them in. It also runs on its own as the
+`gingugu-xray` command.
 
 Every answer is a static estimate. Calls are followed through callbacks, stored
 values and interfaces where the code makes the target knowable, and a result

@@ -45,10 +45,15 @@ packages = ["src/gingugu_xray"]
 [tool.black]
 line-length = 100
 target-version = ["py311"]
+# .claude/ holds the Claude Code hook kit that `gingugu harness` writes; it is
+# agent tooling, not part of this package, so it is exempt from our style.
+extend-exclude = '''/\.claude/'''
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+# Exempt the Claude Code hook kit (see [tool.black] note).
+extend-exclude = [".claude"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
