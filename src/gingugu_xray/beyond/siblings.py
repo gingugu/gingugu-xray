@@ -69,13 +69,49 @@ def any_file(*spots: Path) -> bool:
 
 
 def declared(root: Path) -> list[dep_scan.Declared]:
-    """Every dependency the manifests at ``root`` declare."""
+    """Every dependency the manifests at ``root`` declare, and the ``package.json``
+    files below it (``nested_packages``)."""
     found: dict[str, bytes] = {}
     for child in repo_id.entries(root):
         if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
             if (data := read(child)) is not None:
                 found[child.name] = data
+    found.update(nested_packages(root))
     return dep_scan.declared(found)
+
+
+MAX_NESTED = 50  # package.json files read below the root
+MAX_NESTED_DEPTH = 3  # folders down: ui/, packages/x/, apps/web/client/
+_NOT_SOURCE = ("node_modules", "dist", "build", "vendor")
+
+
+def nested_packages(root: Path) -> dict[str, bytes]:
+    """``{path: bytes}`` of each ``package.json`` in a folder below ``root``.
+
+    A JS project often keeps its manifest beside its code, not at the repo root
+    (``ui/package.json``), and a monorepo has one per package. A dependency any
+    of them declares counts as declared by the checkout: the follower is not
+    told which file a call sits in, so the nearest manifest cannot be picked."""
+    found: dict[str, bytes] = {}
+    level = [(root, "")]
+    for _ in range(MAX_NESTED_DEPTH):
+        below = []
+        for folder, prefix in level:
+            for child in repo_id.entries(folder):
+                name = child.name
+                try:
+                    plain = child.is_dir() and not child.is_symlink()
+                except OSError:
+                    continue
+                if not plain or name.startswith(".") or name in _NOT_SOURCE:
+                    continue
+                rel = f"{prefix}{name}"
+                data = read(child / "package.json")
+                if data is not None and len(found) < MAX_NESTED:
+                    found[f"{rel}/package.json"] = data
+                below.append((child, f"{rel}/"))
+        level = below[:MAX_SIBLINGS]
+    return found
 
 
 class Siblings:

@@ -19,6 +19,10 @@ class Modules:
         self.resolver = resolver
         self.defs = {rel: {d[0] for d in raw["defs"]} for rel, raw in raws.items()}
         self.exports = {rel: raw["exports"] for rel, raw in raws.items()}
+        # named imports: `import {x} from "./m"; export {x}` shows m's x
+        self.binds = {
+            rel: {b[1]: b for b in raw["binds"] if b[0] == "f"} for rel, raw in raws.items()
+        }
         self._target: dict[tuple[str, str], str | None] = {}
         self._export: dict[tuple[str, str], tuple[str, str] | None] = {}
 
@@ -67,6 +71,9 @@ class Modules:
                 if not spec:
                     if exported == want and orig in defs:
                         return file, orig
+                    bind = self.binds.get(file, {}).get(orig) if exported == want else None
+                    if bind is not None:  # exported, but imported first
+                        named.append((bind[2], bind[3]))
                 elif exported == want:
                     named.append((spec, orig))
                 elif exported == "*" and not want.startswith("default"):
