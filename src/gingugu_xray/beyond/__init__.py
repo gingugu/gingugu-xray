@@ -14,6 +14,7 @@ language    spec                           name
 Python      ``pkg.mod.fn`` (whole dotted)  ``""``
 Go          ``github.com/acme/lib/util``   ``Do``
 TS / JS     ``@acme/lib/sub``              ``doIt`` or ``default``
+Rust        ``acme_lib.util`` (dotted)     ``go``, ``Client.new``
 =========== ============================== =====================
 
 Which package a spec belongs to, and whether the calling checkout declares it,
@@ -38,7 +39,7 @@ from ..symbols_model import Node
 
 
 class Reader(Protocol):
-    lang: str  # the adapter's name: "python", "go", "typescript", "terraform"
+    lang: str  # the adapter's name: "python", "go", "typescript", "rust", "terraform"
     extensions: tuple[str, ...]  # the source files whose out-calls this reader follows
 
     def package(self, spec: str) -> str | None:
@@ -90,9 +91,9 @@ class Declaring:
 
 
 def _registry() -> tuple[Reader, ...]:
-    from . import python
+    from . import python, rust
 
-    return (python.READER,)
+    return (python.READER, rust.READER)
 
 
 READERS: tuple[Reader, ...] = _registry()

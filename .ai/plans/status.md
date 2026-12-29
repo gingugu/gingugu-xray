@@ -31,6 +31,16 @@ Recently Completed. Note anything blocked, and on what. -->
   4,384 resolved; axum 7,871 calls, 1,710 resolved; no linker failure. Not done: calls inside macro arguments,
   generic and inferred receivers, `.nest`/`web::scope` prefixes, warp, ORM table sinks (sqlx, diesel), struct
   fields as receivers (`self.field.method()`), Rust in `variants` beyond what is language-neutral.
+  **Cross-repo follow (same branch, merged onto `fix/guard-limits-and-package-reach` @ 3a64691;
+  `EXTRACTOR_VERSION` 25).** The Rust linker hands every call that leaves the crate and is no catalogue sink to
+  `Collector.leave` with the crate and module path (`acme_lib.util`) and the item (`go`, `Client.new`,
+  `Client.send`) apart (`rust_symbols_out.handoff`), and fills `Symbols.aliases`: what a `use` brings into a
+  module (re-exports), a method whose impl block sits in another file, a trait's default method on an
+  implementing type. `beyond/rust.py` (`READER`): identity is the root `Cargo.toml`'s `[package].name` (`-` as
+  `_`), a renamed dependency is matched under its real name, `holds` is the library root, `locate` walks the
+  module path by Cargo's layout then the definition through the aliases. Not handed over: a method on a value
+  made by a function of the other crate (its type is not named), calls inside macro arguments. Not followed:
+  a workspace root with no `[package]`, a `#[path]` module. Tests: `tests/test_xray_surface_beyond_rust.py` (9).
 
 - **The surface map follows calls into other packages (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
   The Python linker keeps calls into another package that are not catalogue sinks (`Symbols.outs`: path, caller,

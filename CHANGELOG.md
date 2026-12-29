@@ -18,10 +18,14 @@ All notable changes to this project are documented here. The format follows
     attributes, and axum and actix `.route` method routers as entry points; a
     query handed a `format!` string as `sql.built`;
   - `deps` (`Cargo.toml`, `Cargo.lock`), `env` (`env::var`, `env!`), `tables`,
-    `unused`, `routes`, `links`, and `cargo test` runs in the test ledger.
+    `unused`, `routes`, `links`, and `cargo test` runs in the test ledger;
+  - the cross-repo follow: a call into a sibling crate your `Cargo.toml` declares
+    (also under a `package = ` rename) is followed into that checkout, through
+    `pub use` re-exports, methods on its structs and impl blocks in other files.
   Limits: a call inside a macro's arguments is not seen; a generic's method and
   an inferred type stay unresolved; a router nested under a prefix (`.nest`,
-  `web::scope`) is listed without it; warp filters are not read.
+  `web::scope`) is listed without it; warp filters are not read; a sibling that
+  is a workspace with no `[package]` at its root is not followed.
 - **The surface map follows a call out of the repo.** A handler that hands its
   work to another package used to look like a handler that reaches nothing.
   `surface` now follows a call into another Python package into the sibling
@@ -38,7 +42,7 @@ All notable changes to this project are documented here. The format follows
     (calls into packages that were not read) and `beyond.unresolved` (calls
     into a package that was read, to a name that is not a definition there,
     such as a re-export). "No sink listed" is never "no sink reached".
-  - Limits: Python only; an installed package with no sibling checkout is not
+  - Limits: Python and Rust; an installed package with no sibling checkout is not
     read; at most 8 checkouts a map and 8 distinct sinks a call.
   - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo.
 

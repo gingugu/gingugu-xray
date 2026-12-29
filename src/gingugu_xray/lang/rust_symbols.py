@@ -20,11 +20,12 @@ anything inside a macro's arguments stay unresolved or unseen.
 
 from __future__ import annotations
 
+from .. import surface_catalog as cat
 from .. import surface_link
 from ..symbols import Symbols
 from ..symbols_virtual import record
 from ..symbols_walk import MODULE
-from . import rust_modules
+from . import rust_modules, rust_symbols_out
 from .rust_modules import Tree
 
 _PRELUDE = frozenset(
@@ -230,10 +231,13 @@ class _Linker:
             for rec in sym["calls"]:
                 hit = self.call(rel, rec)
                 node = (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
-                # The crate path and the item name stay apart until here: a later
-                # cross-repo step needs the package and the name as two values.
                 spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
-                col.call(rel, rec, node, f"{spec}.{name}".strip(".") if name else None)
+                ext = f"{spec}.{name}".strip(".") if name else None
+                col.call(rel, rec, node, ext)
+                if ext and spec and cat.sink("rust", ext) is None:
+                    # Leaves the crate and is no sink itself: handed over with the crate
+                    # path and the item apart, for `beyond` to follow or count.
+                    col.leave(rel, rec, *rust_symbols_out.handoff(spec, name))
                 if node is not None:
                     out.resolved += 1
                     key = (rel, rec[0], *node)
@@ -247,7 +251,8 @@ class _Linker:
                     record(out, rel, rec[0], rec[3], impls)
             col.close(rel, resolve)
         col.finish()
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = rust_symbols_out.aliases(self)
         return out
 
 

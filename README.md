@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other Python packages you have checked out beside the repo
+- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other Python packages and Rust crates you have checked out beside the repo
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
