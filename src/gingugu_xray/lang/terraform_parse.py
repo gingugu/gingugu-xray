@@ -42,7 +42,8 @@ _REF = re.compile(
 
 def _clean(text: str) -> tuple[str, str]:
     """(code, skeleton): ``code`` is the text without comments; ``skeleton`` also
-    blanks heredoc bodies and the braces inside strings, so it holds structure only."""
+    blanks heredoc bodies and the braces inside strings, so it holds structure only.
+    The skeleton keeps every newline, so an offset into it is still a line of the file."""
     code: list[str] = []
     skel: list[str] = []
     pos, end = 0, len(text)
@@ -53,7 +54,7 @@ def _clean(text: str) -> tuple[str, str]:
         pos = m.end()
         if m["com"] is not None:
             code.append(" ")
-            skel.append(" ")
+            skel.append(" " + "\n" * m["com"].count("\n"))
         elif m["str"] is not None:
             code.append(m["str"])
             skel.append(m["str"].replace("{", "_").replace("}", "_"))
@@ -62,20 +63,22 @@ def _clean(text: str) -> tuple[str, str]:
             hit = stop.search(text, pos)
             body_end = hit.start() if hit else end
             code.append(m["here"] + text[pos:body_end])
-            skel.append(m["here"])
-            pos = hit.end() if hit else end
+            stop_at = hit.end() if hit else end
+            skel.append(m["here"] + "\n" * text[pos:stop_at].count("\n"))
+            pos = stop_at
         else:
             code.append(m["text"])
             skel.append(m["text"])
     return "".join(code), "".join(skel)
 
 
-def _declarations(skel: str) -> tuple[list[str], list[list[str]]]:
+def _declarations(skel: str) -> tuple[list[str], list[list]]:
     decl: list[str] = []
-    mods: list[list[str]] = []
+    mods: list[list] = []
     depth = 0
-    pending: tuple[str, str] | None = None  # (kind, name) awaiting its "{"
-    cur: tuple[str, str] | None = None
+    pending: tuple[str, str, int] | None = None  # (kind, name, line) awaiting its "{"
+    cur: tuple[str, str, int] | None = None
+    lines = terraform_lambda.Lines(skel)
     for m in _STRUCT.finditer(skel):
         if m["b"] == "{":
             if depth == 0:
@@ -93,19 +96,19 @@ def _declarations(skel: str) -> tuple[list[str], list[list[str]]]:
                 elif cur[0] == "module" and key == "source":
                     s = _SOURCE.match(skel, m.end())
                     if s:
-                        mods.append([cur[1], s[1][:MAX_SOURCE]])
+                        mods.append([cur[1], s[1][:MAX_SOURCE], cur[2]])
         elif m["hdr"]:
             if m["k2"]:
                 name = f"{m['t']}.{m['n2']}"
                 decl.append(name if m["k2"] == "resource" else f"data.{name}")
-                pending = (m["k2"], name)
+                pending = (m["k2"], name, 0)
             else:
                 prefix = {"variable": "var.", "module": "module.", "output": ""}[m["k1"]]
                 if prefix:
                     decl.append(prefix + m["n1"])
-                pending = (m["k1"], m["n1"])
+                pending = (m["k1"], m["n1"], lines.at(m.start("hdr")))
         elif m["loc"]:
-            pending = ("locals", "")
+            pending = ("locals", "", 0)
     return [d for d in decl if len(d) <= MAX_NAME], mods[:MAX_ITEMS]
 
 
@@ -124,8 +127,8 @@ def _references(code: str) -> list[str]:
 
 
 def parse(data: bytes) -> dict:
-    """``{"decl", "refs", "mods": [[name, source]], "lambdas", "archives"}`` for one
-    file; the last two are ``terraform_lambda``'s."""
+    """``{"decl", "refs", "mods": [[name, source, line]], "lambdas", "archives"}`` for
+    one file; the last two are ``terraform_lambda``'s."""
     try:
         code, skel = _clean(data.decode("utf-8", errors="replace"))
         decl, mods = _declarations(skel)
@@ -161,11 +164,13 @@ def valid(raw: object) -> bool:
         and len(raw["mods"]) <= MAX_ITEMS
         and all(
             isinstance(m, list)
-            and len(m) == 2
+            and len(m) == 3
             and isinstance(m[0], str)
             and len(m[0]) <= MAX_NAME
             and isinstance(m[1], str)
             and len(m[1]) <= MAX_SOURCE
+            and type(m[2]) is int
+            and 0 < m[2] <= terraform_lambda.MAX_LINE
             for m in raw["mods"]
         )
     )

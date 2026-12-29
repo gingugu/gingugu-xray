@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import lang, validate
 from . import parse_cache as _pc
+from .lang import terraform_surface
 from .model import Edge, FileInfo, LangResult
 from .scan import XrayError as XrayError
 from .scan import commit, is_manifest, read_sources, read_tree, resolve_commit, toplevel
@@ -56,7 +57,9 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # 22: a list display compared against is not a value use (refs).
 # 23: calls into other packages are kept (Symbols.outs), for surface_beyond.
 # 24: outs carry the import spec and the item apart; Symbols.aliases (re-exports, inherited inits).
-EXTRACTOR_VERSION: int = 24
+# 25: Go, TS/JS and Terraform hand over calls out and aliases; Terraform Lambdas and module
+# blocks are definitions and surface entries (line numbers in the Terraform parse).
+EXTRACTOR_VERSION: int = 25
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 
@@ -202,6 +205,7 @@ def extract(
     seen: set[str] = set()
     before = _pc.load(parse_cache, EXTRACTOR_VERSION) if parse_cache else {}
     after: _pc.Raws = {}
+    deferred: list = []
     for adapter in lang.ADAPTERS:
         mine = {p: b for p, b in sources.items() if lang.for_path(p) is adapter}
         wanted = {p: b for p, b in manifests.items() if is_manifest(p, adapter.manifests)}
@@ -237,10 +241,12 @@ def extract(
         out.external += res.external
         out.parse_errors.extend(res.parse_errors)
         out.symbols = merge(out.symbols, res.symbols)  # every language's, one graph
+        deferred.extend(res.deferred)
         skipped.extend(res.skipped)
 
     # The brain refuses a payload whole over one dangling or repeated edge, so an
     # adapter's mistake is contained here: such an edge is counted, not shipped.
+    out.edges.extend(terraform_surface.settle(out.symbols, deferred, seen))
     edges: dict[tuple[str, str], Edge] = {}
     for e in _resolve_suffixes(out.edges, seen):
         if e.src not in seen or e.dst not in seen or e.src == e.dst:
