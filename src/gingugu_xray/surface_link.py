@@ -39,7 +39,7 @@ Value = Callable[[str, str, str, str, str], "sm.Ref | None"]
 MAX_PER_FILE = 2000  # entry and mount records linked per file
 MAX_OUTS = 20000  # calls into other packages kept for one language's graph
 _SPEC = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_.@/+~-]{0,299}")
-_ITEM = re.compile(r"(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
 
 
 def _is_nest(e: Entry) -> bool:

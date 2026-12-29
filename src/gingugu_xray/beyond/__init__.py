@@ -22,6 +22,11 @@ are ``dep_scan``'s answer, the same rule the dependency map uses (``Declaring``)
 a language whose reference is its own declaration (a Terraform module source)
 answers for itself.
 
+``name`` may be ``symbols_out.OPAQUE`` (``?``): the call lands in that package but
+the linker cannot say what in it is called. ``locate`` finds nothing for it, so
+it is counted and never followed. A linker hands one over rather than drop a
+call it knows leaves the repo.
+
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
 to ``siblings.MANIFESTS`` if ``dep_scan`` does not already read it.

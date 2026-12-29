@@ -157,7 +157,7 @@ def _is_entry(e: object) -> bool:
 
 # An import in any language, or a Terraform module source (``../x``, ``git::https://h/o/r.git//d?ref=v1``).
 _SPEC = re.compile(r"[A-Za-z0-9_@.][A-Za-z0-9_.@/+~:?=&%-]{0,299}")
-_ITEM = re.compile(r"(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")  # "" or a dotted name
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")  # "" or a dotted name
 
 
 def _is_out(o: object) -> bool:

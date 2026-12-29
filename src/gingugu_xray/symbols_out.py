@@ -18,6 +18,11 @@ from __future__ import annotations
 
 MODULE = "<module>"
 RETURN = "return"  # the alias key suffix for what a function returns; never a real name
+# The item of a call that lands in a package the linker can name while it cannot name
+# what in it is called (a long chain, a value of unknown type that came from the
+# package). No reader finds a definition for it, so it is never followed and always
+# counted: "unresolved" when the package was read, "not followed" when it was not.
+OPAQUE = "?"
 
 
 def member(linker, rel: str, rec: list, types: dict, binds: dict) -> tuple[str, str] | None:
