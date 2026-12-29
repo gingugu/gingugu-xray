@@ -22,7 +22,14 @@ from __future__ import annotations
 
 import builtins
 
-from . import surface_link, symbols_ext, symbols_flow, symbols_sqlc, symbols_value
+from . import (
+    surface_link,
+    symbols_alias,
+    symbols_ext,
+    symbols_flow,
+    symbols_sqlc,
+    symbols_value,
+)
 from .resolve import ModuleIndex, _from_base
 from .symbols_const import Consts
 from .symbols_dispatch import Dispatch
@@ -234,6 +241,7 @@ class _Linker:
         col.finish()
         symbols_flow.link(self, out, _EXT)
         out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = symbols_alias.build(self)
         out.sqlc = symbols_sqlc.link(self)
         return out
 
@@ -278,4 +286,5 @@ def merge(a: Symbols, b: Symbols) -> Symbols:
         capped=a.capped + [c for c in b.capped if is_valid_path(c[0])],
         failed=tuple(sorted({*a.failed, *b.failed})),
         outs=a.outs + [o for o in b.outs if is_valid_path(o[0])],
+        aliases={**a.aliases, **b.aliases},
     )

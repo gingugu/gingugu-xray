@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from gingugu_xray import surface_beyond, surface_siblings, surface_tool
+from gingugu_xray import surface_beyond, surface_tool
 
 APP = """\
 import os
@@ -227,20 +227,61 @@ def test_a_folder_whose_name_is_not_plain_is_not_followed(app: Path):
     assert _followed(app) == {}
 
 
-def test_declared_dependencies_are_read_from_every_table(tmp_path: Path):
-    (tmp_path / "pyproject.toml").write_text(
-        '[project]\nname = "x"\n'
-        'dependencies = ["Alpha-One>=1", "beta[extra]; python_version>\'3\'"]\n'
-        '[project.optional-dependencies]\ndev = ["gamma==2"]\n'
-        '[dependency-groups]\ntest = ["delta", {include-group = "dev"}]\n'
-        '[tool.poetry.dependencies]\nepsilon = "^1"\n'
-        '[tool.poetry.group.docs.dependencies]\nzeta = "*"\n'
+def test_an_import_name_that_differs_from_the_project_name_is_followed(app: Path):
+    """``import yaml`` is the project PyYAML: the dependency map's alias table decides."""
+    (app / "app.py").write_text(
+        "import yaml\n\n\ndef handle():\n    return yaml.run()\n\n\n"
+        'if __name__ == "__main__":\n    handle()\n'
     )
-    want = {"alpha_one", "beta", "gamma", "delta", "epsilon", "zeta"}
-    assert surface_siblings.declared(tmp_path) == want
-    assert surface_siblings.project(tmp_path) == "x"
-    (tmp_path / "pyproject.toml").write_text("not [toml")
-    assert surface_siblings.declared(tmp_path) == frozenset()
+    (app / "pyproject.toml").write_text(_project("app", "PyYAML>=6"))
+    subprocess.run(["git", "add", "-A"], cwd=app, check=True, capture_output=True)
+    body = "import subprocess\n\n\ndef run():\n    return subprocess.run(['true'])\n"
+    _repo(app.parent / "yaml-src", {"pyproject.toml": _project("pyyaml"), "yaml/__init__.py": body})
+    out = surface_tool.answer(str(app))
+    assert out["beyond"]["followed"] == {"yaml": "yaml-src"}
+    assert ("subprocess.run", "handle") in _reaches(out)
+
+
+# --- names a package shows that it does not define where they are asked for ---------
+
+PUBLIC = """\
+from helper_pkg import go, Worker, Child
+
+
+def handle():
+    return go()
+
+
+def build():
+    return Worker()
+
+
+def inherit():
+    return Child()
+
+
+if __name__ == "__main__":
+    handle()
+    build()
+    inherit()
+"""
+INIT = "from .runner import go\nfrom .runner import Job as Worker\nfrom .kids import Child\n"
+KIDS = "from .runner import Job\n\n\nclass Child(Job):\n    pass\n"
+
+
+def test_a_re_exported_name_and_an_inherited_constructor_are_followed(app: Path):
+    """A package's public names usually live in ``__init__.py`` as imports, and a
+    subclass often has no ``__init__`` of its own: both are how real packages look."""
+    more = {"src/helper_pkg/__init__.py": INIT, "src/helper_pkg/kids.py": KIDS}
+    _helper(app, **more)
+    (app / "app.py").write_text(PUBLIC)
+    subprocess.run(["git", "add", "-A"], cwd=app, check=True, capture_output=True)
+    out = surface_tool.answer(str(app))
+    found = _reaches(out)
+    assert out["beyond"]["unresolved"] == {} and out["beyond"]["not_followed"] == {}
+    assert found[("subprocess.run", "handle")]["beyond"]["path"] == "src/helper_pkg/runner.py"
+    assert found[("subprocess.Popen", "build")]["beyond"]["call"] == "helper_pkg.Worker"
+    assert found[("subprocess.Popen", "inherit")]["beyond"]["line"] == 18  # Job.__init__'s Popen
 
 
 # --- more than one package deep --------------------------------------------------

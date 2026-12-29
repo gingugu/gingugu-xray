@@ -55,7 +55,8 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # stores, TS class-field arrows as members, class-view body starts.
 # 22: a list display compared against is not a value use (refs).
 # 23: calls into other packages are kept (Symbols.outs), for surface_beyond.
-EXTRACTOR_VERSION: int = 23
+# 24: outs carry the import spec and the item apart; Symbols.aliases (re-exports, inherited inits).
+EXTRACTOR_VERSION: int = 24
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 

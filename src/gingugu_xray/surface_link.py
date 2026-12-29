@@ -20,10 +20,10 @@ from __future__ import annotations
 
 import builtins
 import re
-import sys
 from collections.abc import Callable
 from dataclasses import replace
 
+from . import dep_scan
 from . import surface_catalog as cat
 from . import surface_const_py as const
 from . import surface_mounts as sm
@@ -38,20 +38,8 @@ Resolve = Callable[[list], Node | None]  # a call-shaped record -> (path, qual) 
 Value = Callable[[str, str, str, str, str], "sm.Ref | None"]
 MAX_PER_FILE = 2000  # entry and mount records linked per file
 MAX_OUTS = 20000  # calls into other packages kept for one language's graph
-_DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,15}")
-
-
-def leaves_the_repo(ext: str) -> bool:
-    """Whether ``ext`` names a function in another package - not the standard
-    library, not a builtin: something whose own reach this repo cannot show."""
-    root = ext.partition(".")[0]
-    return (
-        len(ext) <= 200
-        and _DOTTED.fullmatch(ext) is not None
-        and root not in sys.stdlib_module_names
-        and not hasattr(builtins, root)  # dict.fromkeys, int.from_bytes
-        and not root.startswith("__")
-    )
+_SPEC = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_.@/+~-]{0,299}")
+_ITEM = re.compile(r"(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
 
 
 def _is_nest(e: Entry) -> bool:
@@ -112,9 +100,20 @@ class Collector:
                 span[2].add(node)
         elif ext is not None and cat.sink(self.lang, ext) is not None:
             self._sink(rel, rec[0], ext, rec[4])
-        elif ext is not None and self.lang == "python" and len(self.outs) < MAX_OUTS:
-            if leaves_the_repo(ext):  # kept for surface_beyond: the package may be readable
-                self.outs.append((rel, rec[0], ext, rec[4]))
+        elif ext is not None and self.lang == "python":
+            self.leave(rel, rec, ext, "")  # Python's ext is the whole dotted target
+
+    def leave(self, rel: str, rec: list, spec: str, name: str) -> None:
+        """A call the linker knows lands in another package: ``spec`` is the import
+        as the language writes it, ``name`` the item taken from it (``beyond``).
+        Kept only when ``spec`` names a package - not the standard library, a
+        builtin or a relative import - so the package may be followed or counted."""
+        if len(self.outs) >= MAX_OUTS or dep_scan.import_package(self.lang, spec) is None:
+            return
+        if self.lang == "python" and (hasattr(builtins, spec.partition(".")[0]) or "__" in spec):
+            return  # dict.fromkeys, int.from_bytes, __doc__.x: no package at all
+        if _SPEC.fullmatch(spec) and _ITEM.fullmatch(name) and len(name) <= 200:
+            self.outs.append((rel, rec[0], spec, name, rec[4]))
 
     def close(
         self,
