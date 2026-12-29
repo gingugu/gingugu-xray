@@ -10,6 +10,9 @@
   other member/call path from a name, ``this`` or ``name()`` (``x`` the base, ``y`` the
   segments, ``a`` or ``a()``, the last one the method called): ``qr.a.b.m()``,
   ``this.ds.getRepository('T').save()``. Typed at link time (``ts_symbols_returns``).
+  "o" a call none of those can say (an index, a cast, a call of a call): only its
+  root is kept - ``x`` the name it starts at, or the class with ``y`` ``this`` - so a
+  call on a value from a package is still counted (``ts_out``).
 - class fields: a ``[class, field, form, x, y]`` type record for a class property
   (``private repo: Repository<E>``) and a constructor parameter property
   (``constructor(private repo: Repository<E>)``), so ``this.repo.find()`` can be typed.
@@ -47,12 +50,47 @@ def bases(node, qual: str) -> list[list]:
     return []
 
 
+_THROUGH = {
+    "member_expression": "object",
+    "subscript_expression": "object",
+    "call_expression": "function",
+    "new_expression": "constructor",
+}
+_WRAPS = (
+    "parenthesized_expression",
+    "non_null_expression",
+    "await_expression",
+    "as_expression",
+    "satisfies_expression",
+)
+
+
+def opaque(fn, scope: str, cls: str | None, line: int) -> list[list]:
+    """The form "o" record of a callee no other record describes: its root name."""
+    cur = fn
+    for _ in range(64):
+        if cur is None:
+            return []
+        if cur.type == "this":
+            return [[scope, "o", cls, "this", line]] if cls else []
+        if cur.type == "identifier":
+            return [[scope, "o", text(cur), "", line]] if _ident(cur) else []
+        if cur.type in _THROUGH:
+            cur = cur.child_by_field_name(_THROUGH[cur.type])
+        elif cur.type in _WRAPS and cur.named_children:
+            cur = cur.named_children[0]
+        else:
+            return []
+    return []
+
+
 def chain(fn, scope: str, cls: str | None, line: int) -> list[list]:
     """The ``chains`` records for the callee ``fn`` of a call: the shape's, and a typed path's
     (a ``getRepository(C).m()`` gets both: the typed one wins when its receiver is known)."""
-    obj, prop = fn.child_by_field_name("object"), _ident(fn.child_by_field_name("property"))
+    obj = fn.child_by_field_name("object") if fn.type == "member_expression" else None
+    prop = _ident(fn.child_by_field_name("property")) if obj is not None else None
     if obj is None or prop is None:
-        return []
+        return opaque(fn, scope, cls, line)
     out = []
     got = _chain(fn, obj, prop, scope, cls, line)
     if got is not None:
@@ -61,7 +99,7 @@ def chain(fn, scope: str, cls: str | None, line: int) -> list[list]:
         path = path_of(fn.parent) if fn.parent.type == "call_expression" else None
         if path is not None:
             out.append([scope, "e", path[0], path[1], line])
-    return out
+    return out or opaque(fn, scope, cls, line)
 
 
 def _chain(fn, obj, prop: str, scope: str, cls: str | None, line: int) -> list | None:
@@ -135,6 +173,8 @@ def is_chain(r: list) -> bool:
     if isinstance(r[4], bool) or r[4] < 0 or not is_qual(r[0], module_ok=True):
         return False
     form, x, y = r[1], r[2], r[3]
+    if form == "o":
+        return (x.isidentifier() and y == "") or (is_qual(x) and y == "this")
     if form == "p":
         return x.isidentifier() and y.isidentifier()
     if form == "e":

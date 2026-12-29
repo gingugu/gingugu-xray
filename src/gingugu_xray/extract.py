@@ -60,7 +60,9 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # 25: Go, TS/JS and Terraform hand over calls out and aliases; Terraform Lambdas and module
 # blocks are definitions and surface entries (line numbers in the Terraform parse).
 # 26: an inline entry keeps its callback's last line; Terraform specs carry no credentials.
-EXTRACTOR_VERSION: int = 26
+# 27: values from another package are traced through fields, results and chains in Python,
+# Go and TS/JS (new walk records), and each linker writes what its checkout shows of them.
+EXTRACTOR_VERSION: int = 27
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 
