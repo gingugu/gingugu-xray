@@ -73,25 +73,39 @@ class RustReader(Declaring):
 
     @staticmethod
     def _definition(sym: Symbols, path: str, qual: str) -> Node | None:
-        """The function or method ``qual`` names in ``path``, through what the
-        module re-exports and what a type gets from another file or a trait."""
-        for _ in range(MAX_HOPS):
-            row = sym.defs.get(path, {}).get(qual)
-            if row is not None:
-                return (path, qual) if row[0] != "class" else None
-            hit = sym.aliases.get((path, qual))
-            if hit is not None:
-                path, qual = hit
-                continue
-            head, _, rest = qual.partition(".")
-            home = sym.aliases.get((path, head))
-            if home is None or not rest:
+        """The function or method ``qual`` names in ``path``. ``qual`` is read a part at
+        a time, each through what the checkout wrote down for callers
+        (``Symbols.aliases``): a name the module re-exports, a method whose ``impl``
+        sits in another file or comes from a trait, a field's type (``Type.field``),
+        and what a function returns (``fn.return``)."""
+        segs = qual.split(".")
+        defs = sym.defs.get(path, {})
+        start = next(  # the longest leading part that is something here: inline modules
+            (k for k in range(len(segs), 0, -1) if _known(sym, path, ".".join(segs[:k]))), 0
+        )
+        if not start:
+            return None
+        here = ".".join(segs[:start])
+        for seg in [None, *segs[start:]]:
+            here = here if seg is None else f"{here}.{seg}"
+            for _ in range(MAX_HOPS):
+                if here in sym.defs.get(path, {}):
+                    break
+                hit = sym.aliases.get((path, here))
+                if hit is None:
+                    return None
+                path, here = hit
+            else:
                 return None
-            path, qual = home[0], f"{home[1]}.{rest}"
-        return None
+        row = sym.defs.get(path, defs).get(here)
+        return (path, here) if row is not None and row[0] != "class" else None
 
     def shown(self, spec: str, name: str) -> str:
         return "::".join([*spec.split("."), *name.split(".")]) if name else spec.replace(".", "::")
+
+
+def _known(sym: Symbols, path: str, qual: str) -> bool:
+    return qual in sym.defs.get(path, {}) or (path, qual) in sym.aliases
 
 
 READER = RustReader()

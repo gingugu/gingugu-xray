@@ -9,6 +9,7 @@ from __future__ import annotations
 from ..surface_records import KEYS
 from ..surface_records import valid as surface_valid
 from ..symbols_shape import is_qual
+from .rust_shapes_walk import valid_chain, valid_field
 from .rust_symbols_walk import valid_call
 from .rust_walk import MAX_DEPTH, MAX_SEGMENTS, ident
 
@@ -17,6 +18,7 @@ MAX_ATTR = 512
 _KEYS = {"mods", "inlines", "uses", "main", "dropped", "err", "sym"}
 _KINDS = ("function", "method", "class")
 _SYM = {"defs", "homes", "calls", "types", "results", "impls", "traits", "other", *KEYS}
+_SYM |= {"chains", "fields"}
 
 
 def _inline(v: object) -> bool:
@@ -97,6 +99,8 @@ _CHECKS = {
     "results": _result,
     "impls": _impl,
     "traits": _trait,
+    "chains": valid_chain,
+    "fields": valid_field,
 }
 
 

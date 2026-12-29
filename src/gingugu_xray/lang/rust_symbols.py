@@ -23,10 +23,12 @@ from __future__ import annotations
 from .. import surface_catalog as cat
 from .. import surface_link
 from ..symbols import Symbols
+from ..symbols_out import RETURN
 from ..symbols_virtual import record
 from ..symbols_walk import MODULE
 from . import rust_modules, rust_symbols_out
 from .rust_modules import Tree
+from .rust_symbols_recv import Chains
 
 _PRELUDE = frozenset(
     "Some None Ok Err Box Vec String Option Result drop panic todo unreachable assert "
@@ -53,6 +55,7 @@ class _Linker:
         self.traits: set[tuple[str, str]] = set()
         self.impls: dict[tuple[str, str], list[tuple[str, str, tuple]]] = {}
         self.of_type: dict[tuple[str, str], list[tuple[str, str]]] = {}  # type -> its traits
+        self.chains = Chains(self)
         for rel, raw in raws.items():
             binds: dict = {}
             for inline, path, alias, glob in raw["uses"]:
@@ -156,21 +159,24 @@ class _Linker:
         if rec[2] != "c":
             return None
         segs = [*(rec[3].split(".") if rec[3] and rec[3] != rec[4] else []), rec[4]]
-        made = self._path(rel, inline, segs)
-        if made is None:
-            return None
-        if made[0] == "e":  # Type::new() of an outside type: the type itself
-            return ("e", made[1], "") if made[2] in _MAKERS and made[1] else None
-        result = self.res[made[1]].get(made[2])
-        if result is None:
-            return None
-        return self._path(made[1], self.home[made[1]].get(made[2], ()), result.split("."))
+        return self.chains.made(self._path(rel, inline, segs))
+
+    @staticmethod
+    def outside(made: Hit) -> Hit | None:
+        """The value an outside function gives back: ``Type::new()`` and its like an
+        instance of ``Type``; any other function "what it returns", which only the
+        crate that declares it can name (``fn.return``)."""
+        if not made[1]:
+            return None  # a prelude name: nothing to follow
+        if made[2] in _MAKERS and made[1].rpartition(".")[2][:1].isupper():
+            return ("e", made[1], "")
+        return ("e", made[1], f"{made[2]}.{RETURN}")
 
     def _method(self, ty: Hit | None, name: str) -> Hit | None:
         if ty is None:
             return None
-        if ty[0] == "e":
-            return ("e", ty[1] if not ty[2] else f"{ty[1]}.{ty[2]}".strip("."), name)
+        if ty[0] == "e":  # the path stays the crate's; how the value was reached rides in front
+            return ("e", ty[1], f"{ty[2]}.{name}".strip("."))
         _, file, qual = ty
         if f"{qual}.{name}" in self.out.defs[file]:
             return ("n", file, f"{qual}.{name}")
@@ -217,6 +223,27 @@ class _Linker:
             return self._path(rel, inline, [x, y])  # a handler named as `module.name`
         return self._method(self._receiver(rel, rec), y)
 
+    def _record(self, col, rel: str, rec: list, hit: Hit | None) -> None:
+        """One call, settled: an edge, a sink, a call that leaves the crate, or a count."""
+        out = self.out
+        node = (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
+        spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
+        ext = f"{spec}.{name}".strip(".") if name else None
+        col.call(rel, rec, node, ext)
+        if ext and spec and cat.sink("rust", ext) is None:
+            # Leaves the crate and is no sink itself: handed over with the crate
+            # path and the item apart, for `beyond` to follow or count.
+            col.leave(rel, rec, *rust_symbols_out.handoff(spec, name))
+        if node is not None:
+            out.resolved += 1
+            key = (rel, rec[0], *node)
+            if key[:2] != key[2:]:
+                out.edges[key] = out.edges.get(key, 0) + 1
+        elif hit is not None:
+            out.external += 1
+        else:
+            out.unresolved += 1
+
     def link(self) -> Symbols:
         out = self.out
         col = surface_link.Collector("rust", out.defs)
@@ -229,26 +256,12 @@ class _Linker:
 
             col.file(rel, sym)
             for rec in sym["calls"]:
-                hit = self.call(rel, rec)
-                node = (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
-                spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
-                ext = f"{spec}.{name}".strip(".") if name else None
-                col.call(rel, rec, node, ext)
-                if ext and spec and cat.sink("rust", ext) is None:
-                    # Leaves the crate and is no sink itself: handed over with the crate
-                    # path and the item apart, for `beyond` to follow or count.
-                    col.leave(rel, rec, *rust_symbols_out.handoff(spec, name))
-                if node is not None:
-                    out.resolved += 1
-                    key = (rel, rec[0], *node)
-                    if key[:2] != key[2:]:
-                        out.edges[key] = out.edges.get(key, 0) + 1
-                elif hit is not None:
-                    out.external += 1
-                else:
-                    out.unresolved += 1
+                self._record(col, rel, rec, self.call(rel, rec))
                 if (impls := self.implementers(rel, rec)) is not None:
                     record(out, rel, rec[0], rec[3], impls)
+            for far in sym["chains"]:  # a method on a field or on a call's result
+                shaped = [far[0], "a", far[2], far[5], far[6]]
+                self._record(col, rel, shaped, self.chains.resolve(rel, far))
             col.close(rel, resolve)
         col.finish()
         out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs

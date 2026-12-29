@@ -20,16 +20,20 @@ from the cached graph alone (``Symbols.aliases``):
 from __future__ import annotations
 
 from ..symbols_model import Node
+from ..symbols_out import OPAQUE
 
 MAX_ALIASES = 50_000
+MAX_ITEM = 8  # the dotted parts an item may have (surface_link._ITEM)
 
 
 def handoff(spec: str, name: str) -> tuple[str, str]:
     """``(crate and module path, item)`` of an outside target ``spec`` + ``name``."""
     parts = spec.split(".") if spec else []
-    item = [name]
+    item = name.split(".")
     while len(parts) > 1 and parts[-1][:1].isupper():
         item.insert(0, parts.pop())
+    if len(item) > MAX_ITEM or OPAQUE in item:  # too long to name: still a call out
+        return ".".join(parts), OPAQUE
     return ".".join(parts), ".".join(item)
 
 
@@ -58,6 +62,8 @@ def aliases(linker) -> dict[Node, Node]:
             owner = types.get((crate, short.split(".")[0]), ())
             if len(hits) == 1 and len(owner) == 1:
                 add((owner[0][0], f"{owner[0][1]}.{short.split('.')[1]}"), hits[0])
+    for key, target in linker.chains.aliases():  # field types and declared results
+        add(key, target)
     for (crate, short), traits in linker.of_type.items():
         owner = types.get((crate, short), ())
         if len(owner) != 1:

@@ -19,6 +19,8 @@ records against the crate's module tree later. Lines are 1-based.
   declared, type not modelled - it shadows and stays unresolved.
 - result: ``[qual, type]`` - a function's declared result, through references,
   ``Result``/``Option`` and the smart pointers.
+- chain, field: a method on a field or a call's result, and a struct's field types
+  (``rust_shapes_walk``).
 - impl: ``[trait, type, inline]`` for ``impl Trait for Type``; trait: ``[qual, methods]``.
 - entries, sql, mounts: the X7d records (``rust_surface_walk``; shape in ``surface_records``).
 """
@@ -28,6 +30,7 @@ from __future__ import annotations
 from ..symbols_shape import is_qual
 from ..symbols_walk import MODULE
 from . import rust_macro_walk
+from . import rust_shapes_walk as shapes
 from . import rust_surface_walk as surface
 from .rust_walk import ident, segments, txt
 
@@ -73,6 +76,7 @@ def type_path(node, owner: str | None) -> str | None:
 class _Walk:
     def __init__(self) -> None:
         keys = ("defs", "homes", "calls", "types", "results", "impls", "traits", "entries", "sql")
+        keys += ("chains", "fields")
         self.out: dict[str, list] = {k: [] for k in keys}
         self.other = 0
         self.built: dict[str, set[str]] = {}  # scope -> names bound to a built string
@@ -128,8 +132,10 @@ class _Walk:
                     self._keep("traits", [qual, [n for n in names if ident(n)][:256]])
                     stack.append(("items", body, inline, name))
             elif t in _TYPES:
-                self.define(".".join([*inline, txt(child.child_by_field_name("name"))]), "class",
-                            child, inline)  # fmt: skip
+                qual = ".".join([*inline, txt(child.child_by_field_name("name"))])
+                if self.define(qual, "class", child, inline) and t == "struct_item":
+                    for rec in shapes.fields(child, qual, type_path):
+                        self._keep("fields", rec)
             elif t == "mod_item":
                 body = child.child_by_field_name("body")
                 name = txt(child.child_by_field_name("name"))
@@ -156,10 +162,11 @@ class _Walk:
         if not self.define(qual, "method" if owner else "function", node, inline):
             return
         params = node.child_by_field_name("parameters")
+        bounds = shapes.generics(node, type_path, owner)
         for p in params.named_children if params is not None else ():
             if p.type == "parameter":
                 self.declare(qual, p.child_by_field_name("pattern"),
-                             p.child_by_field_name("type"), None, owner)  # fmt: skip
+                             p.child_by_field_name("type"), None, owner, bounds)  # fmt: skip
         result = type_path(node.child_by_field_name("return_type"), owner)
         if result and is_qual(result):
             self._keep("results", [qual, result])
@@ -172,7 +179,7 @@ class _Walk:
 
     # --- bodies -------------------------------------------------------------------------
 
-    def declare(self, scope: str, pattern, annotated, value, owner: str | None) -> None:
+    def declare(self, scope: str, pattern, annotated, value, owner, bounds=None) -> None:
         while pattern is not None and pattern.type in ("mut_pattern", "ref_pattern"):
             pattern = next(iter(pattern.named_children), None)
         if pattern is None or pattern.type != "identifier":
@@ -180,6 +187,7 @@ class _Walk:
         var = txt(pattern)
         if annotated is not None:
             found = type_path(annotated, owner)
+            found = (bounds or {}).get(found, found)  # a `T: Trait` parameter is a Trait
             (
                 self.type(scope, var, "t", found)
                 if found and is_qual(found)
@@ -234,6 +242,8 @@ class _Walk:
                 rec = self._callee(node, scope, owner)
                 if rec is not None and valid_call(rec):
                     self._keep("calls", rec)
+                elif (far := shapes.chain(node, scope, owner)) is not None:
+                    self._keep("chains", far)
                 else:
                     self.other += 1
                 for entry in surface.routes(node, scope):
