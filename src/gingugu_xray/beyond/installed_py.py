@@ -69,15 +69,26 @@ def _metadata(info: Path) -> tuple[str | None, str, list[str]]:
 def _index(env: ins.Installed) -> dict[str, tuple[Path, Path]]:
     """normalised distribution name -> (site-packages, its dist-info)."""
     if "py" not in env.memo:
-        index: dict[str, tuple[Path, Path]] = {}
+        index: dict[str, tuple[Path, Path] | None] = {}
+        owners: dict[str, set[str]] = {}  # top-level import name -> the distributions with it
         for site in site_packages(env.home):
             for info in sorted(site.glob("*.dist-info"))[:MAX_DISTS]:
                 if not ins.plain(site, info):
                     continue
                 name = _metadata(info)[0]
-                if name:
-                    index.setdefault(dep_scan.normalize(name), (site, info))
-        env.memo["py"] = index
+                if not name:
+                    continue
+                known = dep_scan.normalize(name)
+                # The folder is named for the distribution (PEP 427): a dist-info that
+                # says it is another one is not believed, and two that claim one name
+                # leave it to nobody.
+                if dep_scan.normalize(info.name[: -len(".dist-info")].rpartition("-")[0]) != known:
+                    continue
+                index[known] = None if known in index else (site, info)
+                for top in _top_levels(info):
+                    owners.setdefault(top, set()).add(known)
+        env.memo["py"] = {k: v for k, v in index.items() if v is not None}
+        env.memo["py-owners"] = owners
     return env.memo["py"]
 
 
@@ -119,10 +130,12 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
     key = f"python:{name}=={version}"
     local = _editable(info)
     if local is not None:
-        return ins.local_checkout(local, "editable", key)
+        return ins.local_checkout(env, local, "editable", key)
     tops = _top_levels(info)
     if package not in tops:
         return None  # the distribution does not provide that import name
+    if any(len(env.memo["py-owners"].get(t, ())) > 1 for t in tops):
+        return None  # a namespace several distributions share: whose code is whose is not known
     if not (ins.plain(site, site / package) or siblings.any_file(site / f"{package}.py")):
         return None  # listed, but not there as a real folder or file (a link is neither)
     only = tuple(sorted({t for t in tops} | {f"{t}.py" for t in tops}))

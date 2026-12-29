@@ -8,83 +8,75 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **The surface map follows a call into the dependency your repo has installed.**
-  Most dependencies are never checked out beside the repo; they are installed,
-  and the installed copy is what runs. `surface` now reads it, per language,
-  from what the installer left on disk, and runs nothing to find it:
-  - **Python**: the repo's own virtualenv (`.venv`, `venv` or `env` at its
-    root). The distribution is the one whose `METADATA` names the declared
-    dependency, and the import name is confirmed from `top_level.txt` or
-    `RECORD`.
-  - **TypeScript and JavaScript**: `node_modules` beside each of the repo's
-    `package.json` files (the root, or a folder such as `ui/`).
-  - **Go**: `vendor/` when `modules.txt` lists the module, else the module
-    cache (`GOMODCACHE`, `GOPATH/pkg/mod`, `~/go/pkg/mod`) at the version the
-    repo's `go.mod` requires; a `replace` is honoured.
-  - **Terraform**: the module `terraform init` fetched, by
-    `.terraform/modules/modules.json`.
-  - **The installed copy comes first**, before any sibling checkout that says
-    it is the same project. When the install is a pointer to a local checkout
-    (an editable install, `npm link`, a Go `replace` to a path), that checkout
-    is followed, because it is the code that runs. A dependency with nothing
-    installed still falls back to the one-sibling rule.
-  - The answer says what was read: `installed: requests 2.32.3`,
-    `vendored: ...`, `editable: <folder>`, `linked: <folder>`, `replaced: <folder>`.
-    `MEMORY_XRAY_BEYOND=names` hides all of it, and names no package that is
-    only known through another package.
-  - Installed code is read as untrusted as any checkout: no symbolic link is
-    followed at any depth, files and whole trees are size-capped (a tree past
-    4,000 source files or 64 MB is not read at all), and nothing in it is
-    imported or run. Up to 24 of the repo's own installed dependencies and 16
-    more that only another package needs are read for one map.
-  - The first map of a repo builds and caches each package's graph (about 43
-    seconds on gingugu, 33 packages; about 1 second afterwards). A map spends
-    at most 45 seconds building; what did not fit is counted (`beyond.deferred`)
-    and built by the next map.
-  - Dependencies are read from manifests at the repo root and one folder down.
 - **The surface map follows a call out of the repo, in every language X-ray
-  reads.** A handler that hands its work to another package used to look like
-  a handler that reaches nothing. `surface` now follows the call into the
-  sibling checkout that provides the package, and on into the packages that
-  one calls, up to three deep. A sink reached there is listed against the call
-  site in your repo and marked `beyond`, with the call, the checkout the sink
-  is in, its file and line, and the checkouts the path went through.
+  reads.** A handler that hands its work to a dependency used to look like a
+  handler that reaches nothing. `surface` now follows the call into the
+  dependency and on into what that calls, up to three packages deep. A sink
+  reached there is listed against the call site in your repo and marked
+  `beyond`, with the call, where the sink is (package, file, line) and what the
+  path went through.
+  - **Where it reads.** The copy your repo has installed comes first, because
+    that is what runs: the virtualenv at the repo root (`.venv`, `venv`, `env`),
+    `node_modules`, Go `replace`, `vendor/` and the module cache, and
+    `.terraform/modules`. Source only: nothing is imported or run. An editable
+    install, an `npm link` or a Go `replace` to a folder resolves to the
+    checkout it points at. When the installed copy cannot be found or read,
+    the fallback is a sibling checkout: your manifest declares the dependency,
+    and exactly one sibling says it is that project and holds the package. A
+    folder that merely contains the package, or two checkouts claiming one
+    project, are not followed.
   - **Python**: `pkg.mod.fn()`, names a package re-exports from `__init__.py`,
-    inherited methods and constructors, and methods on an object that came
-    from the package (`c = Client(); c.send()`, a typed parameter,
-    `c = make(); c.send()`, `make().send()`).
-  - **Go**: `pkg.Do()`, methods on a value of another module's type (a
-    parameter, local, package variable, struct field, or a function's declared
-    result), and methods on what another module's constructor returns.
+    inherited methods and constructors, and objects that came from the
+    package: constructed or annotated, held in a field (`self.client.send()`,
+    `c.inner.run()`), returned by a function or method (`c = make(); c.send()`,
+    `k = c.child(); k.run()`, chains), a module-level instance, and `self.m()`
+    inherited from a package's base class. A function with no annotation that
+    constructs one class in every `return` is typed by it.
+  - **Go**: `pkg.Do()`, methods on a value of another module's type wherever it
+    is held (parameter, local, package variable, struct field, a declared
+    result), the other module's own package variables and fields
+    (`pkg.Var.M()`, `x.a.b.M()`), chains through declared results, promoted
+    methods, and a method on another module's interface, which goes to every
+    type there that implements it. `replace` and `go.work` are honoured.
   - **TypeScript and JavaScript**: named, default, namespace and `require`
     imports, scoped packages and subpaths, barrel files (`export { x } from`,
-    `export *`), a `main` that points at build output with the source under
-    `src/`, `new Client()` then a method, inherited methods, and methods on
-    what a package function returns.
-  - **Terraform**: a `module` block whose source is another checkout (a git
-    source, with its `//subdir`, or a relative path) reaches what that module
-    deploys there.
-  - **Who is followed**: your manifest declares the dependency (`pyproject.toml`,
-    `go.mod`, `package.json`; for Terraform the source is the declaration),
-    exactly one sibling checkout says it is that project, and it holds the
-    package. A folder that merely contains the package, or two checkouts
-    claiming one project, are not followed.
-  - **What was not followed is counted, at every level**: `beyond.not_followed`
-    (calls into packages that were not read) and `beyond.unresolved` (calls into
-    a package that was read, to a name that is not a definition there). "No
-    sink listed" is never "no sink reached".
-  - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo; `=names` follows
-    but keeps each sibling's folder, file and line out of the answer.
-  - Limits: at most
-    8 checkouts a map and 8 distinct sinks a call; a function with no declared
-    return type hides the methods called on its result (counted unresolved).
+    `export *`, `export * as`), CommonJS exports, a `main` that points at build
+    output with the source under `src/`, `new Client()` then a method, fields
+    of package objects, chains of results, inherited methods, `this.m()` in a
+    class that extends a package's class, and packages inside a monorepo.
+  - **Terraform**: a `module` block whose source leaves the repo. A git source
+    means the checkout whose git origin is that host, owner and name; a
+    relative source means that folder beside the repo; a registry source is
+    followed when `terraform init` has fetched it.
+  - **Nothing known to leave the repo is dropped.** `beyond.not_followed`
+    counts calls into packages that were not read, `beyond.unresolved` calls
+    into a package that was read to a name that is no definition there, at
+    every level. A call on a value whose type nothing gives (an untyped
+    parameter) is the one thing not counted: X-ray cannot know it leaves.
+  - **Switches.** `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo.
+    `=names` follows as usual but prints no other package's name, version,
+    folder, file or line: only that a sink is reached beyond the repo.
+  - **Limits.** Three packages deep. For one map: 24 installed copies of the
+    repo's own dependencies and 16 more that only another package needs, 8
+    sibling checkouts for the repo's dependencies and 8 deeper, 8 distinct
+    sinks a followed call. An installed tree over 4,000 source files or 64 MB
+    is not read (a part of it would claim "reaches nothing" about code never
+    seen). Before starting each uncached installed package the map checks a
+    45-second budget; what does not fit is counted as `deferred` and built by
+    the next map. Compiled extensions have no source to read. Dependencies are
+    read from manifests at the repo root and one folder down, and from
+    `package.json` up to three folders down.
 - **Terraform is in the surface map.** A Lambda function Terraform deploys is
-  an entry point at its block, starting at the Python or Node handler it names;
-  a `module` block reaches what the directory it sources deploys. A handler
-  listed this way is not also listed by its `(event, context)` signature.
+  an entry point at its block, starting at the Python or Node handler it names,
+  when its code location is written out in the file; a `module` block reaches
+  what the directory it sources deploys. A handler listed this way is not also
+  listed by its `(event, context)` signature.
 
 ### Security
 
+- **A Terraform module source is never shown or stored with credentials.** The
+  user part of a URL and every query parameter but a plain `ref` are dropped
+  before a source is cached or printed.
 - **X-ray's git calls do not run commands a checkout's own git config names.**
   Measured with planted configs and now closed: clean, smudge and process
   filters (including one in a submodule, and ones with awkward names), hooks in

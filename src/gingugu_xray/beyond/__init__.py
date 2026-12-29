@@ -1,7 +1,8 @@
 """Following a reference out of a checkout: one reader per language.
 
-``surface_beyond`` follows a call that leaves the repo into the sibling checkout
-that provides the package. Everything it needs to know about a language sits
+``surface_beyond`` follows a call that leaves the repo into the dependency: the
+copy the repo has installed (``installed.py``), else the sibling checkout that
+is that project (``siblings.py``). Everything it needs to know about a language sits
 behind a :class:`Reader`; the follower itself knows none of them.
 
 An out-call is recorded by the language's linker as ``(path, caller, spec, name,

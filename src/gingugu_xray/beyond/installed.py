@@ -43,7 +43,7 @@ MAX_DEEPER = 16  # installed copies read only because another package calls into
 # What does not fit is not read this time (counted, and said); it is cached as it is
 # built, so the next map carries on where this one stopped.
 BUDGET_S = 45.0
-_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+!-]{0,79}")
+_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+!-]{0,39}")
 _FOLDER = siblings._FOLDER
 
 
@@ -109,17 +109,15 @@ def load_json(path: Path) -> object:
         return None
 
 
-def local_checkout(target: Path, label: str, key: str, **more) -> Copy | None:
-    """A ``Copy`` for a local directory an install points at, when it is one that
-    may be named: a real folder with a plain name. A git checkout is read as one."""
-    try:
-        real = Path(os.path.realpath(target))
-        if not real.is_dir() or not _FOLDER.fullmatch(real.name):
-            return None
-        is_git = (real / ".git").exists()
-    except OSError:
+def local_checkout(env, target: Path, label: str, key: str, **more) -> Copy | None:
+    """A ``Copy`` for a local directory an install points at - only when it is one
+    of the sibling checkouts X-ray may read anyway (``Siblings.known``). An install
+    record is a file in the repo's environment: whoever wrote it must not be able
+    to point the map at a home directory or any other folder of their choosing."""
+    known = env.siblings.known(target) if env.siblings is not None else None
+    if known is None:
         return None
-    return Copy(real, f"{label}: {real.name}", key, checkout=is_git, **more)
+    return Copy(Path(os.path.realpath(known)), f"{label}: {known.name}", key, checkout=True, **more)
 
 
 class Installed:
@@ -128,6 +126,8 @@ class Installed:
     def __init__(self, home: Path) -> None:
         self.home = Path(os.path.realpath(home))
         self.memo: dict = {}  # each language keeps what it has read of the environment
+        self.siblings = None  # the follower's sibling index: what a local install may point at
+        self.partial = 0  # installed copies read with some files left out (links, size)
         self.spent = 0.0  # seconds this map has spent building graphs of installed copies
         self.deferred = 0  # copies not read because the budget was spent
 
@@ -169,6 +169,8 @@ def pick(world, reader, declared: str, package: str, origin: Path | None, call):
     else the one sibling checkout that is that project (a path), else None."""
     origin = origin if origin is not None else world.installed.home
     copy = world.installed.find(reader, declared, package, origin, call)
+    if copy is not None and copy.checkout and not (copy.reader or reader).holds(copy.root, package):
+        copy = None  # the checkout an install points at does not hold that package
     return copy if copy is not None else world.siblings.provider(reader, declared, package)
 
 
@@ -180,7 +182,9 @@ def parts(found) -> tuple[Copy | None, Path | None, object]:
     return found, found.root, (found.root if found.checkout else found.ident)
 
 
-def full(read: dict, copy: Copy | None, max_checkouts: int, depth: int = 1) -> bool:
+def full(
+    read: dict, copy: Copy | None, max_checkouts: int, depth: int = 1, depth_of: dict | None = None
+) -> bool:
     """Whether no more of that kind may be read. Checkouts, the repo's own
     installed dependencies and the installed copies only another package needs
     are capped apart: a dependency's dependencies never use up the room the
@@ -188,7 +192,11 @@ def full(read: dict, copy: Copy | None, max_checkouts: int, depth: int = 1) -> b
     plain = [got for ident, got in read.items() if isinstance(ident, tuple)]
     if copy is None or copy.checkout:
         return len(read) - len(plain) >= max_checkouts
-    direct = sum(got is None or got.depth <= 1 for got in plain)
+    # By the depth each was asked at, not by what came of it: a copy that could not
+    # be read still counts where it was wanted, never against the repo's own room.
+    depths = depth_of or {}
+    idents = [ident for ident in read if isinstance(ident, tuple)]
+    direct = sum(depths.get(ident, 1) <= 1 for ident in idents)
     if depth <= 1:
         return direct >= MAX_INSTALLED
     return len(plain) - direct >= MAX_DEEPER
@@ -203,8 +211,12 @@ def graph(env: Installed, copy: Copy | None, root: Path, state_dir: Path, sessio
         return hook_common.symbols(root, state_dir, session_id)
     started = time.monotonic()
     try:
-        allow = lambda: env.spent < BUDGET_S  # noqa: E731
-        return plain_tree.symbols(root, copy.key, state_dir, copy.only, allow)
+        allow = lambda: env.spent + (time.monotonic() - started) < BUDGET_S  # noqa: E731
+
+        def left_out(count: int) -> None:
+            env.partial += bool(count)
+
+        return plain_tree.symbols(root, copy.key, state_dir, copy.only, allow, left_out)
     except plain_tree.Deferred:
         env.deferred += 1
         raise

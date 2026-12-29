@@ -97,7 +97,7 @@ def reach(
         out += [
             Reach(name, category(name), entry.path, entry.handler, line, 0, (), mode=cat.mode(name))
             for name, line in at.get((entry.path, entry.handler), ())
-            if entry.line <= line <= entry.end and category(name) is not None
+            if (entry.start or entry.line) <= line <= entry.end and category(name) is not None
         ]
     # A hop is one call from the handler: an inline callback's start nodes are what
     # it calls, a named handler's is the handler itself. The path is kept only as

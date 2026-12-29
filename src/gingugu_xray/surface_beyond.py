@@ -1,34 +1,22 @@
 """The attack-surface map's reach beyond the repo: a call into another package.
 
 ``surface`` walks one checkout's call graph, so a handler that hands its work to
-another package looked like a handler that reaches nothing. This module follows
-each such call (``Symbols.outs``) into the sibling checkout that provides the
-package, and from there into the packages *that* checkout calls, ``MAX_DEPTH``
-packages deep. The sinks reached come back as sinks of the call site in this
-repo, each with a note saying where the sink really is and which checkouts the
-path went through.
+a dependency looked like a handler that reaches nothing. This follows each such
+call (``Symbols.outs``) into the dependency - the copy the repo has installed
+(``beyond/installed.py``), else the one sibling checkout that is that project
+(``beyond/siblings.py``) - and on into what *that* calls, ``MAX_DEPTH`` deep. The
+sinks reached come back as sinks of the call site in this repo, each with a note
+saying where the sink really is and what the path went through.
 
-Nothing here knows a language. ``beyond.for_path`` gives the reader for the file
-a call sits in; ``dep_scan`` says which package an import belongs to and whether
-the checkout declares it; ``beyond.siblings`` says which sibling is that project.
-A checkout may be followed from several languages at once.
+Nothing here knows a language: ``beyond.for_path`` gives the reader for the file
+a call sits in. A call into a package that was not read is counted *not
+followed*, one into a package that was read to a name that is no definition
+there *unresolved*, at every level, so "no sink listed" never reads as "no sink
+reached". A sink this repo calls itself on the same line is never relabelled.
 
-- A call into a package that was not read - it is not a declared dependency,
-  no single sibling provides it, its checkout cannot be read, it lies past
-  ``MAX_DEPTH`` or ``MAX_CHECKOUTS``, or following it would loop back - is
-  counted *not followed*.
-- A call into a package that was read, to a name that is not a definition there,
-  is counted *unresolved*.
-- Both hold at every level: a followed function's own calls out are counted
-  too, so "no sink listed" never reads as "no sink reached".
-
-A sink this repo calls itself on the same line is never relabelled: the local
-sink stands and the one from beyond is dropped. One call contributes at most
-``MAX_PER_CALL`` distinct sinks, most dangerous first; a call cut short is
-counted (``capped``).
-
-Every sibling is read as any checkout is: untrusted, through the same guarded
-git and the same caches.
+Every provider is untrusted input, read through the same guarded paths as any
+checkout, and every call into a reader is contained: a provider that cannot be
+read is a package not followed, never a failed map.
 """
 
 from __future__ import annotations
@@ -64,6 +52,13 @@ def hidden() -> bool:
     return os.environ.get("MEMORY_XRAY_BEYOND", "").lower() == "names"
 
 
+def _package(call: Out) -> str | None:
+    try:
+        return package_of(call)
+    except Exception:  # noqa: BLE001 - a reader that cannot name it names nothing
+        return None
+
+
 def package_of(call: Out) -> str | None:
     """The package an out-call lands in, as ``dep_scan`` names it; None for a
     file whose language has no reader."""
@@ -78,6 +73,7 @@ class _World:
         self.state_dir, self.session_id = state_dir, session_id
         self.siblings = sib.Siblings(repo)
         self.installed = Installed(repo)  # what the repo has installed: read before any sibling
+        self.installed.siblings = self.siblings  # the only folders a local install may name
         # Keyed by the declared name too: what one checkout declares must never decide
         # which checkout another one's dependency of the same package resolves to.
         self.provider: dict[tuple[str, str, str], object] = {}  # -> a Copy, a path or None
@@ -90,7 +86,9 @@ class _World:
         self.capped = 0
 
     def _find(self, reader, caller: Path, declared: str, package: str, call):
-        key = (reader.lang, declared, package)
+        # By the caller too: which copy is installed can depend on who asks (a package's
+        # own nested node_modules), and one caller's answer is never another's.
+        key = (reader.lang, declared, package, str(caller))
         if key not in self.provider:
             try:
                 direct = getattr(reader, "direct", None)
@@ -126,7 +124,7 @@ class _World:
         if child in self.read and (got is None or got.depth <= depth):
             pass  # read already, at least as deeply as asked
         elif child not in self.read and (
-            installed.full(self.read, copy, MAX_CHECKOUTS, depth)
+            installed.full(self.read, copy, MAX_CHECKOUTS, depth, self.depth_of)
             if copy is not None and not copy.checkout
             else not self._room(depth)
         ):
@@ -169,19 +167,23 @@ class _Checkout:
         self.world, self.root, self.sym, self.depth, self.copy = world, root, sym, depth, copy
         self.name = copy.label if copy else root.name
         known = copy.declared if copy is not None else None
-        self.declared = list(known) if known is not None else sib.declared(root)
+        # Only the repo itself may redirect a dependency (a Go ``replace``): Go ignores
+        # the directive in a dependency, and so does this.
+        self.declared = list(known) if known is not None else sib.declared(root, own=depth == 0)
+        # A dependency's "test" folder is code like any other once something calls it.
+        skip = is_test if depth == 0 else (lambda _path: False)
         mine = {*sym.sinks, *own}  # a sink this repo calls itself is never relabelled
         self.extra: list[Sink] = []  # sinks reached through other packages
         self.notes: dict[Sink, dict] = {}
         self.loose: dict[Node, dict[Out, str]] = {}  # node -> calls out not resolved, once each
         self.asked: set[str] = set()
         for call in sym.outs:
-            if not is_test(call[0]):
+            if not skip(call[0]):
                 self._follow(call, mine)
         self.graph = surface_flow.build(sym)
         self.at: dict[Node, list[tuple[str, int]]] = {}
         for path, caller, sink, line in [*sym.sinks, *self.extra]:
-            if not is_test(path):
+            if not skip(path):
                 self.at.setdefault((path, caller), []).append((sink, line))
         self.useful = surface_flow.can_reach(self.graph, set(self.at))
         self._reach: dict[tuple, tuple | None] = {}
@@ -206,16 +208,17 @@ class _Checkout:
     def _follow(self, call: Out, mine: set[Sink]) -> None:
         path, caller, spec, name, line = call
         reader = beyond.for_path(path)
-        try:
+        package = there = found = None
+        try:  # whatever a provider holds or a reader trips on, this repo's map is built
             package = reader.package(spec) if reader else None
             if package is None:
                 return  # no reader for the language, or not a package after all
             there = self._provider(reader, package, call)
             found = there.reach(reader, package, spec, name) if there is not None else None
-        except Exception:  # noqa: BLE001 - whatever a sibling holds, this repo's map is built
-            package, there, found = package if reader else None, None, None
-            if package is None:
-                return
+        except Exception:  # noqa: BLE001
+            there = found = None
+        if package is None:
+            return
         if found is None:
             self._note((path, caller), [(call, NOT_FOLLOWED if there is None else UNRESOLVED)])
             return
@@ -272,16 +275,18 @@ def read(
     """Follow ``sym.outs`` into the sibling checkouts that provide their packages.
     ``own`` are sinks of this repo found outside its graph (table uses)."""
     beyond.memo.clear()
+    for reader in beyond.READERS:  # what a reader learned of one repo is not the next one's
+        getattr(reader, "reset", lambda: None)()
     world = _World(repo, state_dir, session_id)
     home = _Checkout(world, repo, sym, 0, tuple(own))
     out = Beyond(home.extra, home.notes, dict(world.followed), capped=world.capped)
     out.depth, out.per_call = MAX_DEPTH, MAX_PER_CALL
-    out.deferred = world.installed.deferred
-    mine = {package_of(c) for c in sym.outs}  # packages this repo names itself
+    out.deferred, out.partial = world.installed.deferred, world.installed.partial
+    mine = {_package(c) for c in sym.outs}  # packages this repo names itself
     out.far = {p for p in world.far if p not in mine}
     for rows in home.loose.values():
         for call, why in rows.items():
-            package = package_of(call)
+            package = _package(call)
             if package is None:
                 continue
             if package not in mine:

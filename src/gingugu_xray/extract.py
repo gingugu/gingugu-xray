@@ -62,7 +62,8 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # 26: an inline entry keeps its callback's last line; Terraform specs carry no credentials.
 # 27: values from another package are traced through fields, results and chains in Python,
 # Go and TS/JS (new walk records), and each linker writes what its checkout shows of them.
-EXTRACTOR_VERSION: int = 27
+# 28: an inline entry keeps its callback's first line too.
+EXTRACTOR_VERSION: int = 28
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 

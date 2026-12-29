@@ -124,6 +124,10 @@ class GoReader(Declaring):
         self._wanted: dict[str, str] = {}
         self._index: tuple[Symbols, _Index] | None = None
 
+    def reset(self) -> None:
+        """Forget one repo before the next: nothing learned from a map outlives it."""
+        self.__init__()
+
     def _held(self, root: Path) -> list[tuple[str, str]]:
         real = os.path.realpath(root)
         if real not in self._modules:

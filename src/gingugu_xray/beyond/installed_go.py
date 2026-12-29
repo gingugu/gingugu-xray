@@ -128,9 +128,7 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
         folder, target, ver = replaced
         if ver:  # another module at a version, read under the path the caller imports
             return _cached(target, ver, declared)
-        if not target.startswith(("./", "../")):
-            return None
-        return ins.local_checkout(folder / target, "replaced", f"go:{declared}", reader=reader)
+        return None  # a replace to a folder is the Go reader's to name (``=> dir``)
     ver = plan["vendored"].get(declared)
     if ver is not None:
         vendor = env.home / "vendor"

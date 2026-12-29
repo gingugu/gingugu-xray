@@ -90,8 +90,11 @@ def clean(source: str) -> str:
     host, slash, tail = rest.partition("/")
     if sep and "@" in host:
         rest = host.rpartition("@")[2] + slash + tail  # user[:password]@ goes
-    elif not sep and "@" in rest.partition(":")[0] and not rest.startswith("git@"):
-        rest = "git@" + rest.partition("@")[2]  # scp style: only the git user is no secret
+    elif not sep and "@" in rest.partition("/")[0]:
+        # scp style (``git::user@host:o/r``): only the git user is no secret
+        forced, colons, plain = rest.rpartition("::")
+        plain = plain if plain.startswith("git@") else "git@" + plain.partition("@")[2]
+        rest = f"{forced}{colons}{plain}"
     return f"{scheme}{sep}{rest}" + (f"?{ref}" if ref else "")
 
 

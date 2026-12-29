@@ -130,6 +130,13 @@ def _read(root: Path, rel: str, size: int) -> bytes | None:
     return data if len(data) <= extract.MAX_FILE_BYTES else None
 
 
+def _touch(path: Path) -> None:
+    try:
+        os.utime(path)
+    except OSError:
+        pass
+
+
 def fingerprint(key: str, rows: list[Row], skipped: list[tuple[str, str]]) -> str:
     h = hashlib.sha256(f"xray-v{extract.EXTRACTOR_VERSION}\nplain\0{key}\n".encode())
     for path, size, mtime in rows:
@@ -145,11 +152,13 @@ def symbols(
     state_dir: Path,
     only: tuple[str, ...] = (),
     allow: Callable[[], bool] = lambda: True,
+    left_out: Callable[[int], None] = lambda _count: None,
 ) -> _sym.Symbols:
     """The symbol graph of the plain directory ``root``, cached by its listing.
     ``key`` names what the tree is (a package and its version). A graph not in the
     cache is built only if ``allow()`` says so (else ``Deferred``). Raises ``Unreadable``."""
     rows, skipped = listing(root, only)
+    left_out(len(skipped))
     fp = fingerprint(key, rows, skipped)
     digest = hashlib.sha256(f"{root}\0{','.join(only)}".encode()).hexdigest()[:16]
     cache = state_dir / f"xray-installed-{digest}.json"
@@ -157,13 +166,16 @@ def symbols(
     if isinstance(data, dict) and data.get("fingerprint") == fp:
         got = _sym.from_json({k: v for k, v in data.items() if k != "fingerprint"})
         if got is not None:
+            _touch(cache)  # in use: the weekly sweep of the state directory leaves it
             return got
     if not allow():
         raise Deferred("not built yet")
     extensions = lang.extensions()
     sources: dict[str, bytes] = {}
     manifests: dict[str, bytes] = {}
-    for path, size, _mtime in rows:
+    for n, (path, size, _mtime) in enumerate(rows):
+        if n % 200 == 199 and not allow():
+            raise Deferred("the build budget ran out while reading")
         body = _read(root, path, size)
         if body is None:
             skipped.append((path, "unreadable"))

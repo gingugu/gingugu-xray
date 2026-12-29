@@ -74,7 +74,7 @@ def any_file(*spots: Path) -> bool:
         return False
 
 
-def declared(root: Path) -> list[dep_scan.Declared]:
+def declared(root: Path, own: bool = True) -> list[dep_scan.Declared]:
     """Every dependency the manifests at ``root`` declare, those one folder down
     (a repo often keeps a manifest in ``ui/`` or ``backend/``) and each
     ``package.json`` further below (``nested_packages``). Each row's ``path`` says
@@ -95,14 +95,20 @@ def declared(root: Path) -> list[dep_scan.Declared]:
                     found[f"{folder.name}/{child.name}"] = data
     for path, data in nested_packages(root).items():
         found.setdefault(path, data)
-    return dep_scan.declared(found) + _also(root)
+    return dep_scan.declared(found) + (_also(root) if own else [])
 
 
 def _also(root: Path) -> list[dep_scan.Declared]:
     """What a language's reader adds to the manifests' own list (a Go ``replace``)."""
     from . import READERS
 
-    return [row for r in READERS for row in getattr(r, "also_declared", lambda _root: ())(root)]
+    rows: list[dep_scan.Declared] = []
+    for reader in READERS:
+        try:
+            rows += getattr(reader, "also_declared", lambda _root: ())(root)
+        except Exception:  # noqa: BLE001 - a manifest that trips a reader declares nothing more
+            continue
+    return rows
 
 
 MAX_NESTED = 50  # package.json files read below the root

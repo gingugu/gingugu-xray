@@ -50,7 +50,7 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
             if data is None:
                 continue
             key = f"npm:{declared}@{ins.version(data.get('version'))}"
-            return ins.local_checkout(target, "linked", key)
+            return ins.local_checkout(env, target, "linked", key)
         if not ins.plain(modules, folder):
             continue
         data = _named(folder, declared)
