@@ -80,6 +80,8 @@ def _reach(r: surface.Reach, notes: dict | None = None) -> dict:
 
 
 def _beyond(note: dict) -> dict:
+    if surface_beyond.hidden():  # that a sink is reached, not where the sibling keeps it
+        return {"call": note["call"], "hops": note["hops"], "hidden": True}
     return {
         **note,
         "repo": _safe(note["repo"]),
@@ -89,6 +91,8 @@ def _beyond(note: dict) -> dict:
 
 
 def _beyond_text(b: dict) -> str:
+    if b.get("hidden"):
+        return f" [beyond: {_show(b['call'])}, in another checkout]"
     via = " via " + " > ".join(_show(r) for r in b["through"]) if len(b["through"]) > 1 else ""
     where = f"{_show(b['repo'])} {_show(b['path'])}:{b['line']}"
     return f" [beyond: {_show(b['call'])} in {where}{via}]"
@@ -210,6 +214,9 @@ def answer(
     }
     if beyond is not None:
         out["beyond"] = beyond.summary()
-        out["beyond"]["followed"] = {k: _safe(v) for k, v in out["beyond"]["followed"].items()}
+        hide = surface_beyond.hidden()
+        out["beyond"]["followed"] = {
+            k: "(hidden)" if hide else _safe(v) for k, v in out["beyond"]["followed"].items()
+        }
     done = {"ok": True, **out, "complete": True, "text": render(out, repo.name), "caveat": CAVEAT}
     return link_failed(sym, done)

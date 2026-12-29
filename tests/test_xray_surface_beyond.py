@@ -353,3 +353,101 @@ def test_packages_that_call_each_other_do_not_loop(app: Path):
     out = surface_tool.answer(str(app))
     assert out["ok"] and out["beyond"]["followed"] == {"one": "one-repo", "two": "two-repo"}
     assert out["beyond"]["not_followed"] == {"one": 1}  # two's call back into one
+
+
+# --- a method on a value that came from the package ------------------------------------
+
+CLIENT = """\
+import subprocess
+
+
+class Base:
+    def ping(self):
+        return subprocess.run(["true"])
+
+
+class Client(Base):
+    def __init__(self, url):
+        self.url = url
+
+    def send(self):
+        return subprocess.Popen(["true"])
+
+
+def make() -> Client:
+    return Client("x")
+
+
+def untyped():
+    return Client("y")
+"""
+USES = """\
+from helper_pkg import client
+from helper_pkg.client import Client, make
+
+
+def constructed():
+    c = Client("u")
+    return c.send()
+
+
+def from_a_factory():
+    c = make()
+    return c.send()
+
+
+def chained():
+    return make().send()
+
+
+def annotated(c: Client):
+    return c.send()
+
+
+def inherited():
+    c = Client("u")
+    return c.ping()
+
+
+def from_an_untyped_factory():
+    c = client.untyped()
+    return c.send()
+
+
+if __name__ == "__main__":
+    constructed()
+    from_a_factory()
+    chained()
+    annotated(None)
+    inherited()
+    from_an_untyped_factory()
+"""
+
+
+def test_a_method_on_an_object_from_the_package_is_followed(app: Path):
+    """``c = Client(); c.send()`` is how a package is mostly used: the call names
+    no package, only a local whose type the linker knows."""
+    _helper(app, **{"src/helper_pkg/client.py": CLIENT})
+    (app / "app.py").write_text(USES)
+    subprocess.run(["git", "add", "-A"], cwd=app, check=True, capture_output=True)
+    out = surface_tool.answer(str(app))
+    found = _reaches(out)
+    for caller in ("constructed", "from_a_factory", "chained", "annotated"):
+        assert found[("subprocess.Popen", caller)]["beyond"]["path"] == "src/helper_pkg/client.py"
+    assert found[("subprocess.run", "inherited")]["beyond"]["line"] == 6  # Base.ping, inherited
+    assert found[("subprocess.Popen", "from_a_factory")]["beyond"]["call"] == (
+        "helper_pkg.client.make().send"
+    )
+    # A factory that declares no return type: what it hands back is unknown, and counted.
+    assert ("subprocess.Popen", "from_an_untyped_factory") not in found
+    assert out["beyond"]["unresolved"] == {"helper_pkg": 1}
+
+
+def test_names_mode_follows_but_keeps_the_siblings_paths_out(app: Path, monkeypatch):
+    _helper(app)
+    monkeypatch.setenv("MEMORY_XRAY_BEYOND", "names")
+    out = surface_tool.answer(str(app))
+    note = _reaches(out)[("subprocess.run", "handle")]["beyond"]
+    assert note == {"call": "helper_pkg.runner.go", "hops": 1, "hidden": True}
+    assert out["beyond"]["followed"] == {"helper_pkg": "(hidden)"}
+    assert "helper-repo" not in str(out) and "runner.py" not in str(out)

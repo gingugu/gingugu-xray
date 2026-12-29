@@ -81,6 +81,13 @@ def enabled() -> bool:
     return os.environ.get("MEMORY_XRAY_BEYOND", "on").lower() not in ("0", "off", "false")
 
 
+def hidden() -> bool:
+    """``MEMORY_XRAY_BEYOND=names``: follow, but keep every sibling's folder, file
+    and line out of the answer - for work whose output may be published while a
+    sibling is private."""
+    return os.environ.get("MEMORY_XRAY_BEYOND", "").lower() == "names"
+
+
 def package_of(call: Out) -> str | None:
     """The package an out-call lands in, as ``dep_scan`` names it; None for a
     file whose language has no reader."""

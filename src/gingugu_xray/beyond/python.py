@@ -8,6 +8,7 @@ from .. import dep_scan
 from ..lang import is_test
 from ..symbols import Symbols
 from ..symbols_model import Node
+from ..symbols_out import RETURN
 from . import Declaring, siblings
 
 
@@ -54,26 +55,35 @@ class PythonReader(Declaring):
         for cut in range(len(parts) - 1, 0, -1):  # the longest module name first
             path = modules.get(".".join(parts[:cut]))
             if path is not None:
-                node = self._definition(sym, path, ".".join(parts[cut:]))
+                node = self._definition(sym, path, ".".join(parts[cut:]), name)
                 return [node] if node else []
         return []
 
     @staticmethod
-    def _definition(sym: Symbols, path: str, qual: str) -> Node | None:
+    def _definition(sym: Symbols, path: str, qual: str, member: str) -> Node | None:
+        """The definition ``qual`` names in module ``path``; with ``member``, that
+        method of the class ``qual`` is, or of the class the function ``qual`` returns."""
         head, _, rest = qual.partition(".")
         home = sym.aliases.get((path, head))  # a name the module re-exports
         if head not in sym.defs.get(path, {}) and home is not None:
             path, qual = home[0], home[1] + (f".{rest}" if rest else "")
-        defs = sym.defs.get(path, {})
-        if qual not in defs:
+        row = sym.defs.get(path, {}).get(qual)
+        if row is None:
             return None
-        if defs[qual][0] != "class":
-            return (path, qual)
-        init = f"{qual}.__init__"  # calling a class runs its __init__, its own or inherited
-        return (path, init) if init in defs else sym.aliases.get((path, init))
+        if row[0] != "class":
+            if not member:
+                return (path, qual)
+            made = sym.aliases.get((path, f"{qual}.{RETURN}"))  # what the function returns
+            if made is None:
+                return None
+            path, qual = made
+        target = f"{qual}.{member or '__init__'}"  # calling a class runs its __init__
+        return (
+            (path, target) if target in sym.defs.get(path, {}) else sym.aliases.get((path, target))
+        )
 
     def shown(self, spec: str, name: str) -> str:
-        return spec
+        return f"{spec}().{name}" if name else spec
 
 
 READER = PythonReader()
