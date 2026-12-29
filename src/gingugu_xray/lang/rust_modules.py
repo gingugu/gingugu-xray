@@ -11,9 +11,8 @@ a file in another crate of the repo, or a crate from outside. Another crate of t
 repo is one Cargo would link: the package's own library, or the library in the
 folder a ``path`` dependency of that package points at (directly, or through
 ``[workspace.dependencies]``). A folder that merely carries a ``Cargo.toml`` with
-the right name answers for nothing, and nothing in the repo is ``std``. It never guesses: a path whose first segment is none
-of those is
-external.
+the right name answers for nothing, and nothing in the repo is ``std``. It never
+guesses: a path whose first segment is none of those is external.
 """
 
 from __future__ import annotations
