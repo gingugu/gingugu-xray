@@ -233,7 +233,7 @@ class _Linker:
             col.close(rel, resolve, value, self.consts.of(rel), self._methods)
         col.finish()
         symbols_flow.link(self, out, _EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
         out.sqlc = symbols_sqlc.link(self)
         return out
 
@@ -277,4 +277,5 @@ def merge(a: Symbols, b: Symbols) -> Symbols:
         },
         capped=a.capped + [c for c in b.capped if is_valid_path(c[0])],
         failed=tuple(sorted({*a.failed, *b.failed})),
+        outs=a.outs + [o for o in b.outs if is_valid_path(o[0])],
     )

@@ -285,3 +285,64 @@ def test_an_unreadable_config_is_an_error_not_an_unguarded_run(plant: Plant):
     (plant.repo / ".git" / "config").write_text('[filter "evil"\n\tclean = oops\n')
     with pytest.raises(scan.XrayError):
         scan.git(plant.repo, "status", "--porcelain")
+
+
+def test_a_checkout_that_points_its_working_tree_elsewhere_is_refused(plant: Plant, tmp_path: Path):
+    """``core.worktree`` in a checkout's config makes git read another directory
+    as if it were the repo: X-ray would list and read someone else's files."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "private.py").write_text("TOKEN = 1\n")
+    plant.config("core.worktree", str(elsewhere))
+    listed = subprocess.run(
+        ["git", "ls-files", "--others"], cwd=plant.repo, capture_output=True, check=True
+    )
+    assert b"private.py" in listed.stdout  # plain git follows the redirect
+    with pytest.raises(scan.XrayError, match="working tree"):
+        scan.git(plant.repo, "ls-files", "--others")
+    with pytest.raises(scan.XrayError):
+        scan.toplevel(plant.repo)
+    with pytest.raises(scan.XrayError):
+        extract.extract(plant.repo)
+
+
+def test_a_submodules_own_working_tree_setting_is_fine(plant: Plant, tmp_path: Path):
+    """git itself writes ``core.worktree`` into a submodule's config, pointing at
+    the directory the submodule is checked out in. That is no redirect."""
+    inner = tmp_path / "inner"
+    inner.mkdir()
+    _git(inner, "init", "-q")
+    (inner / "s.py").write_text("y = 1\n")
+    _git(inner, "add", "-A")
+    _git(inner, "commit", "-q", "-m", "inner")
+    _git(
+        plant.repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(inner), "sub"
+    )
+    sub = plant.repo / "sub"
+    scopes = subprocess.run(
+        ["git", "config", "--show-scope", "--get", "core.worktree"],
+        cwd=sub,
+        capture_output=True,
+        check=True,
+    )
+    assert scopes.stdout.startswith(b"local")  # the rig really has the setting
+    assert scan.toplevel(sub) == sub.resolve()
+    assert b"s.py" in scan.git(sub, "ls-files").stdout
+
+
+def test_a_bare_layout_folder_that_names_a_working_tree_is_refused(plant: Plant, tmp_path: Path):
+    """An unpacked folder can BE a git dir (HEAD, config, objects, no ``.git``): its
+    config naming a working tree elsewhere is the same redirect by another door."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "private.py").write_text("TOKEN = 1\n")
+    bare = tmp_path / "unpacked"
+    _git(tmp_path, "clone", "-q", "--bare", str(plant.repo), str(bare))
+    _git(bare, "config", "core.bare", "false")
+    _git(bare, "config", "core.worktree", str(elsewhere))
+    listed = subprocess.run(
+        ["git", "ls-files", "--others"], cwd=bare, capture_output=True, check=False
+    )
+    assert b"private.py" in listed.stdout  # plain git follows it
+    with pytest.raises(scan.XrayError, match="working tree"):
+        scan.git(bare, "ls-files", "--others")

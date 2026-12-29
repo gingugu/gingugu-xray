@@ -7,6 +7,7 @@ rule, bounded numbers.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 
 from . import surface_catalog as cat
@@ -154,6 +155,22 @@ def _is_entry(e: object) -> bool:
     )
 
 
+_DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,15}")
+
+
+def _is_out(o: object) -> bool:
+    return (
+        isinstance(o, list)
+        and len(o) == 4
+        and is_valid_path(o[0])
+        and _qual(o[1], module_ok=True)
+        and isinstance(o[2], str)
+        and len(o[2]) <= 200
+        and _DOTTED.fullmatch(o[2]) is not None
+        and _count(o[3])
+    )
+
+
 def _use_ok(data: dict) -> bool:
     checks = (
         ("refs", _is_edge),
@@ -164,5 +181,6 @@ def _use_ok(data: dict) -> bool:
         ("virtual", _is_edge),
         ("capped", _is_capped),
         ("mapped", _is_edge),
+        ("outs", _is_out),
     )
     return all(isinstance(data[k], list) and all(map(f, data[k])) for k, f in checks)

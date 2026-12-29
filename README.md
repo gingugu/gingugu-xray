@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach
+- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other Python packages you have checked out beside the repo
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
@@ -149,6 +149,7 @@ MEMORY_XRAY_REPOS=~/code:~/work # Folders searched for sibling checkouts (path-s
 MEMORY_XRAY_MAP=off            # Turn the read hook off: map, history, surface and per-file notes
 MEMORY_XRAY_HISTORY=off        # Silence the history note
 MEMORY_XRAY_SURFACE=off        # Silence the surface note
+MEMORY_XRAY_BEYOND=off         # Keep the surface map inside the repo: do not follow calls into sibling checkouts
 MEMORY_XRAY_TRIPWIRE=off       # Turn the edit hooks off: the stop before a blind edit, the note after, shell-write detection, test-run recording
 MEMORY_XRAY_ROUTES=off         # Turn the route map off
 MEMORY_XRAY_TABLES=off         # Turn the table map off
@@ -184,7 +185,8 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 ## Security 🔒
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
-- Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified
+- Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified. A checkout whose config points its working tree at another directory is refused
+- `surface` also reads the sibling checkouts your repo declares as dependencies, as untrusted as any other checkout, and names them (folder, file, line) in its answer; `MEMORY_XRAY_BEYOND=off` keeps it inside the repo
 - No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
 - State lives outside the repo, and every cache is treated as untrusted input
   when read back
@@ -207,7 +209,7 @@ The package has no infrastructure to deploy. Its parts:
    - A `MEMORY_XRAY_*` switch is set to `off` in your environment
    - Unset it, or set it to `on`
 
-2. **`links` or `variants` finds no other checkouts**
+2. **`links`, `variants` or `surface` finds no other checkouts**
    - X-ray only searches a few common folders under your home directory
    - List the folders that hold your checkouts in `MEMORY_XRAY_REPOS`
 

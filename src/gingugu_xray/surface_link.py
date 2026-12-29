@@ -18,6 +18,9 @@ Per file: ``file`` before the file's calls, ``call`` for each, ``close`` after.
 
 from __future__ import annotations
 
+import builtins
+import re
+import sys
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -25,7 +28,7 @@ from . import surface_catalog as cat
 from . import surface_const_py as const
 from . import surface_mounts as sm
 from . import surface_route as sr
-from .symbols_model import Entry, Node, Sink
+from .symbols_model import Entry, Node, Out, Sink
 from .symbols_walk import MODULE
 from .validate import is_valid_path
 
@@ -34,6 +37,21 @@ Resolve = Callable[[list], Node | None]  # a call-shaped record -> (path, qual) 
 # "n" a name, "a" x.y, "m" a dotted module (Django include), "r" a module specifier.
 Value = Callable[[str, str, str, str, str], "sm.Ref | None"]
 MAX_PER_FILE = 2000  # entry and mount records linked per file
+MAX_OUTS = 20000  # calls into other packages kept for one language's graph
+_DOTTED = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){1,15}")
+
+
+def leaves_the_repo(ext: str) -> bool:
+    """Whether ``ext`` names a function in another package - not the standard
+    library, not a builtin: something whose own reach this repo cannot show."""
+    root = ext.partition(".")[0]
+    return (
+        len(ext) <= 200
+        and _DOTTED.fullmatch(ext) is not None
+        and root not in sys.stdlib_module_names
+        and not hasattr(builtins, root)  # dict.fromkeys, int.from_bytes
+        and not root.startswith("__")
+    )
 
 
 def _is_nest(e: Entry) -> bool:
@@ -54,6 +72,7 @@ class Collector:
     ) -> None:
         self.lang, self.defs, self.file_route = lang, defs, file_route
         self.sinks: list[Sink] = []
+        self.outs: list[Out] = []
         self.entries: list[Entry] = []
         self._recs: list[list] = []
         self._spans: dict[str, list[tuple[int, int, set, list]]] = {}  # scope -> inline spans
@@ -93,6 +112,9 @@ class Collector:
                 span[2].add(node)
         elif ext is not None and cat.sink(self.lang, ext) is not None:
             self._sink(rel, rec[0], ext, rec[4])
+        elif ext is not None and self.lang == "python" and len(self.outs) < MAX_OUTS:
+            if leaves_the_repo(ext):  # kept for surface_beyond: the package may be readable
+                self.outs.append((rel, rec[0], ext, rec[4]))
 
     def close(
         self,
