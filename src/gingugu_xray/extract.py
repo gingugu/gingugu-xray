@@ -197,11 +197,23 @@ def extract(
     root = toplevel(path)
     sha = None if ref is None else resolve_commit(root, ref)
     sources, manifests, skipped = _scan(root, sha)
-    out = Extraction(
-        root=str(root),
-        commit=commit(root) if sha is None else sha,
-        fingerprint=_fingerprint(sources, manifests, skipped),
-    )
+    head = commit(root) if sha is None else sha
+    return extract_sources(str(root), sources, manifests, skipped, parse_cache, retain, head)
+
+
+def extract_sources(
+    root: str,
+    sources: dict[str, bytes],
+    manifests: dict[str, bytes],
+    skipped: list[tuple[str, str]],
+    parse_cache: str | Path | None = None,
+    retain: Callable[[_pc.Raws, _pc.Raws], _pc.Raws] | None = None,
+    head: str | None = None,
+) -> Extraction:
+    """The graph of sources already read and vetted: ``extract`` for a checkout
+    (through git), ``plain_tree`` for a directory that is no checkout. Nothing here
+    touches the disk but the parse cache."""
+    out = Extraction(root=root, commit=head, fingerprint=_fingerprint(sources, manifests, skipped))
     seen: set[str] = set()
     before = _pc.load(parse_cache, EXTRACTOR_VERSION) if parse_cache else {}
     after: _pc.Raws = {}

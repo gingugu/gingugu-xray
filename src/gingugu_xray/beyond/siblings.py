@@ -32,6 +32,10 @@ MAX_SIBLINGS = 400  # checkouts looked at for one map
 MAX_GROUPS = 64  # group folders looked into per search root
 MAX_MANIFEST_BYTES = 256_000
 MANIFESTS = dep_scan.MANIFESTS  # the root-level files that declare dependencies
+MAX_MANIFEST_FOLDERS = 64  # folders one level down looked into for a manifest
+_NOT_OURS = frozenset(
+    {"node_modules", "vendor", "venv", "dist", "build", "target", "site-packages"}
+)
 _FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -69,13 +73,38 @@ def any_file(*spots: Path) -> bool:
 
 
 def declared(root: Path) -> list[dep_scan.Declared]:
-    """Every dependency the manifests at ``root`` declare."""
+    """Every dependency the manifests at ``root`` declare, and those one folder
+    down: a repo often keeps its ``package.json`` in ``ui/`` or ``web/``. Each
+    row's ``path`` says where its manifest sits."""
     found: dict[str, bytes] = {}
+    folders = [root]
     for child in repo_id.entries(root):
-        if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
+        name = child.name
+        if any(fnmatch.fnmatch(name, pattern) for pattern in MANIFESTS):
             if (data := read(child)) is not None:
-                found[child.name] = data
+                found[name] = data
+        elif len(folders) <= MAX_MANIFEST_FOLDERS and _plain_folder(child):
+            folders.append(child)
+    for folder in folders[1:]:
+        for child in repo_id.entries(folder):
+            if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
+                if (data := read(child)) is not None:
+                    found[f"{folder.name}/{child.name}"] = data
     return dep_scan.declared(found)
+
+
+def _plain_folder(child: Path) -> bool:
+    """A folder that may hold a manifest of the repo's own: not hidden, not a link,
+    not where dependencies or build output live."""
+    try:
+        return (
+            not child.name.startswith(".")
+            and child.name not in _NOT_OURS
+            and child.is_dir()
+            and not child.is_symlink()
+        )
+    except OSError:
+        return False
 
 
 class Siblings:

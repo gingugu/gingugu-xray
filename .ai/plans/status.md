@@ -15,6 +15,23 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## Recently Completed
 
+- **The surface map follows calls into installed dependencies (2026-12-29, `feature/beyond-installed`, unreleased).**
+  `beyond/installed.py` (`Installed.find`, `Copy`, and the follower's `pick`/`parts`/`full`/`graph`) finds what
+  the analysed repo has installed, before any sibling checkout: `installed_py.py` (the repo's own virtualenv, by
+  `dist-info/METADATA` name, import names from `top_level.txt` or `RECORD`, `Requires-Dist` as its own
+  dependencies, an editable install followed into the local checkout `direct_url.json` names),
+  `installed_node.py` (`node_modules` beside each `package.json`, nested copy first, a linked folder followed into
+  the local checkout), `installed_go.py` (`replace`, then `vendor/modules.txt`, then the module cache with Go's
+  case-encoding; the copy is read by a reader that knows its module path), `installed_tf.py`
+  (`.terraform/modules/modules.json`, the `Dir` kept inside `.terraform`). `plain_tree.py` builds the symbol graph
+  of a directory that is no checkout: no link followed at any depth, `MAX_FILES` 4,000, `MAX_TREE_BYTES` 64 MB,
+  `MAX_DIRS` 4,000, cached in the state directory by a fingerprint of the listing (path, size, mtime) and the
+  package's name and version; `extract.extract_sources` is the shared build. Caps: `MAX_INSTALLED` 24 direct,
+  `MAX_DEEPER` 16, `BUDGET_S` 45 seconds of building a map (`beyond.deferred` counts what was put off).
+  `siblings.declared` also reads manifests one folder down (`ui/package.json`). In `names` mode a package known
+  only through another package is not named. Measured on gingugu: cold 9.2s -> 42.9s (33 packages read), warm
+  0.7s -> 1.0s. Tests: `tests/test_xray_surface_installed.py` (31), `tests/test_xray_plain_tree.py` (10).
+
 - **The surface map follows calls out of the repo, in every language (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
   One contract, `beyond/`: a `Reader` per language (`package`, `declares`, `identity`, `same`, `holds`, `locate`,
   `shown`; `Declaring` answers the first two through `dep_scan`), `beyond/siblings.py` (the provider rule: the
@@ -69,6 +86,7 @@ Recently Completed. Note anything blocked, and on what. -->
 - `beyond`, not followed and not counted: Go `pkg.Var.M()`, a field or interface of another module's type, a chain more than one method past its root, an unaliased import whose package name differs from its last path segment; TS/JS chains (`a.b.c()`), `export * as ns`, import-then-re-export without a source, `exports.x =`, anonymous default exports, wildcard `exports` keys, packages inside a monorepo sibling; calls past `MAX_OUTS`.
 - `beyond`, counted but not followed: a function with no declared return type (Python, TS, Go) hides the methods called on its result; an installed package with no sibling checkout; Go `replace`, `go.work`, `vendor/`, a `go.mod` below the checkout root; Terraform registry sources, a relative source two levels above the repo, `handler = var.handler` in a reusable module; non-Python, non-Node Lambda runtimes (listed as entries with no start).
 - Terraform: one-line `module` blocks are not parsed; `?ref=` is not compared with the sibling's working tree; Terragrunt `.hcl` and `.tf.json` are outside the adapter; no infrastructure sinks (IAM, public buckets) exist.
+- Installed copies, not covered: a pnpm or yarn-PnP layout (packages are links or archives); a Python distribution without `top_level.txt` or `RECORD`, a `.pth`/namespace-only editable install with no `direct_url.json`, a virtualenv outside the repo root; a compiled extension (`.so`, `.node`, cgo) has no source to read; a Go `go.work`, and a module whose version is in neither the repo's nor the caller's `go.mod`; a Terraform module called from inside another fetched module (nested `modules.json` keys); CommonJS packages whose entry is a conditional `require` (React) resolve few names.
 - Rust: reader in progress on `feature/rust-reader`, stacked on this branch, with its own `beyond` reader.
 - Follow a spawned process into the repo that provides the command: `subprocess.run(["some-tool", ...])` is an exec sink today and stops there. Wanted (Mr. Boomtastic, 2026-12-29): resolve the command to the sibling checkout that declares it (`[project.scripts]`) and carry on into its entry point, as `surface_beyond` does for packages.
 
