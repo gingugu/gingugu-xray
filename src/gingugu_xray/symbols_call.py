@@ -42,6 +42,18 @@ class Chains:
         self.records.append(["made", scope, f"_call{self._n}", *ref])
         return f"_call{self._n}"
 
+    def _inner(self, fn: ast.Attribute, scope: str, cls: str | None, line: int) -> tuple | None:
+        """The callee reference of a call that is itself on a chain: its receiver gets a
+        ``_callN`` like any other, and the call is a method (``a``) of it."""
+        rec = self._chain(fn, scope, cls, line)
+        if rec is None:
+            return None
+        if rec[1] == "a":
+            return "a", rec[2], rec[3]
+        field, _, method = rec[3].partition(".")  # form f: the field first, then its method
+        held = self._made(scope, ("d", rec[2], field))
+        return ("a", held, method) if held is not None else None
+
     def _chain(self, fn: ast.Attribute, scope: str, cls: str | None, line: int) -> list | None:
         """``f().m()``, ``f().a.b.m()`` and ``v.a.b.m()``: the spine's attributes, root out."""
         attrs: list[str] = []
@@ -54,9 +66,13 @@ class Chains:
             return None
         if isinstance(root, ast.Call):
             ref = callee(root.func, cls)
+            if ref is None and isinstance(root.func, ast.Attribute):
+                ref = self._inner(root.func, scope, cls, line)  # a().b().c(): a().b() first
             var = self._made(scope, ref) if ref is not None else None
         elif isinstance(root, ast.Name) and len(attrs) >= 2 and root.id not in ("self", "cls"):
             var = root.id
+        elif isinstance(root, ast.Name) and cls and len(attrs) >= 2:  # self.a.b.m()
+            var, attrs = self._made(scope, ("d", root.id, attrs[0])), attrs[1:]
         else:
             return None
         for hop in attrs[:-1]:  # each further attribute is typed one field at a time

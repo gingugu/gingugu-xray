@@ -380,6 +380,12 @@ def make() -> Client:
 
 def untyped():
     return Client("y")
+
+
+def mixed(flag):
+    if flag:
+        return Client("z")
+    return None
 """
 USES = """\
 from helper_pkg import client
@@ -414,6 +420,11 @@ def from_an_untyped_factory():
     return c.send()
 
 
+def from_a_mixed_factory():
+    c = client.mixed(True)
+    return c.send()
+
+
 if __name__ == "__main__":
     constructed()
     from_a_factory()
@@ -421,6 +432,7 @@ if __name__ == "__main__":
     annotated(None)
     inherited()
     from_an_untyped_factory()
+    from_a_mixed_factory()
 """
 
 
@@ -436,10 +448,14 @@ def test_a_method_on_an_object_from_the_package_is_followed(app: Path):
         assert found[("subprocess.Popen", caller)]["beyond"]["path"] == "src/helper_pkg/client.py"
     assert found[("subprocess.run", "inherited")]["beyond"]["line"] == 6  # Base.ping, inherited
     assert found[("subprocess.Popen", "from_a_factory")]["beyond"]["call"] == (
-        "helper_pkg.client.make().send"
+        "helper_pkg.client.make -> send"
     )
-    # A factory that declares no return type: what it hands back is unknown, and counted.
-    assert ("subprocess.Popen", "from_an_untyped_factory") not in found
+    # A factory that declares no return type but only ever returns `Client(...)`.
+    assert found[("subprocess.Popen", "from_an_untyped_factory")]["beyond"]["call"] == (
+        "helper_pkg.client.untyped -> send"
+    )
+    # One whose returns disagree gives back something unknown: counted, never dropped.
+    assert ("subprocess.Popen", "from_a_mixed_factory") not in found
     assert out["beyond"]["unresolved"] == {"helper_pkg": 1}
 
 

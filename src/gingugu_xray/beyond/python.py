@@ -64,29 +64,41 @@ class PythonReader(Declaring):
 
     @staticmethod
     def _definition(sym: Symbols, path: str, qual: str, member: str) -> Node | None:
-        """The definition ``qual`` names in module ``path``; with ``member``, that
-        method of the class ``qual`` is, or of the class the function ``qual`` returns."""
+        """The definition ``qual`` names in module ``path``. With ``member``, the
+        definition at the end of that member path, read left to right from it: a
+        field or a module variable is the class it holds, ``return`` is what the
+        callable before it returns, the last name is a method (or, for a class with
+        no member, its ``__init__``)."""
+
+        def find(at: Node) -> Node | None:  # own, re-exported or inherited
+            return at if at[1] in sym.defs.get(at[0], {}) else sym.aliases.get(at)
+
         head, _, rest = qual.partition(".")
-        home = sym.aliases.get((path, head))  # a name the module re-exports
-        if head not in sym.defs.get(path, {}) and home is not None:
-            path, qual = home[0], home[1] + (f".{rest}" if rest else "")
-        row = sym.defs.get(path, {}).get(qual)
-        if row is None:
-            return None
-        if row[0] != "class":
-            if not member:
-                return (path, qual)
-            made = sym.aliases.get((path, f"{qual}.{RETURN}"))  # what the function returns
-            if made is None:
+        node = find((path, head))
+        steps = [p for p in (*rest.split("."), *member.split(".")) if p]
+        for i, step in enumerate(steps):
+            if node is None:
                 return None
-            path, qual = made
-        target = f"{qual}.{member or '__init__'}"  # calling a class runs its __init__
-        return (
-            (path, target) if target in sym.defs.get(path, {}) else sym.aliases.get((path, target))
-        )
+            kind = sym.defs.get(node[0], {}).get(node[1], ("",))[0]
+            if step == RETURN and kind == "class":
+                continue  # what calling a class returns is an object of it
+            if step == RETURN:
+                node = sym.aliases.get((node[0], f"{node[1]}.{RETURN}"))
+            elif kind == "class":
+                node = find((node[0], f"{node[1]}.{step}"))
+            elif i == 0 and not rest:  # a function called, then a member of its result
+                made = sym.aliases.get((node[0], f"{node[1]}.{RETURN}"))
+                node = find((made[0], f"{made[1]}.{step}")) if made else None
+            else:
+                return None
+        if node is None:
+            return None
+        if sym.defs.get(node[0], {}).get(node[1], ("",))[0] == "class":
+            return find((node[0], f"{node[1]}.__init__"))  # calling a class runs its __init__
+        return node
 
     def shown(self, spec: str, name: str) -> str:
-        return f"{spec}().{name}" if name else spec
+        return f"{spec} -> {name}" if name else spec
 
 
 READER = PythonReader()
