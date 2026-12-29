@@ -15,6 +15,23 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## Recently Completed
 
+- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased).** A fourth code language, covered by every map
+  Go is covered by. `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range), `rust_cargo.py`
+  (package, `[lib]`, `[[bin]]`, layout roots, declared deps), `rust_modules.py` (each file's crate and module
+  path; `resolve` names what a path reaches), `rust_walk.py` (`mod`, inline modules, flattened `use`),
+  `rust_symbols_walk.py` + `rust_symbols.py` (defs as `Type.method` / `inner.Type.method`; path calls, `use`
+  binds, globs, re-exports 4 deep, `self`, typed receivers, impl blocks anywhere in the crate, trait dispatch
+  into `Symbols.virtual`; a path is external only when its head is the standard library or a declared
+  dependency), `rust_surface_walk.py` (entries: `main`, verb attribute macros, axum/actix `.route`; `sql.built`),
+  `rust_valid.py` (cache shape). `surface_catalog` gains Rust sinks, `SQL_METHODS["rust"]` and entry kinds.
+  `dep_cargo.py` + `dep_scan`/`dep_imports`/`dep_map`/`dep_locks`/`dep_reach` (ecosystem `rust`), `env_scan`,
+  `table_scan`, `unused_conventions` (harness and export attributes), `unused_tool`, test-name rules
+  (`lang.is_test`, `hook_common`, `env_hook`, `links.model`), `links` provides and mentions (`rs:` keys),
+  `ledger_runs` (`cargo test`, `cargo nextest run`). `EXTRACTOR_VERSION` 24. Measured: ripgrep 9,303 calls,
+  4,384 resolved; axum 7,871 calls, 1,710 resolved; no linker failure. Not done: calls inside macro arguments,
+  generic and inferred receivers, `.nest`/`web::scope` prefixes, warp, ORM table sinks (sqlx, diesel), struct
+  fields as receivers (`self.field.method()`), Rust in `variants` beyond what is language-neutral.
+
 - **Git calls do not run commands a checkout's config names (2026-12-29, `fix/security-hardening`).** `safe_git.py`:
   `env` builds the environment every git call runs in - `GIT_OPTIONAL_LOCKS=0`, `GIT_NO_LAZY_FETCH=1`,
   `GIT_ALLOW_PROTOCOL=none`, and config overrides as `GIT_CONFIG_KEY_n`/`VALUE_n` pairs (a filter can be named

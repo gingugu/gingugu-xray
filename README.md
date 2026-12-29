@@ -74,7 +74,7 @@ graph LR
 
 | Component | Description |
 |-----------|-------------|
-| 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript and Go through tree-sitter; Terraform through a small scanner of its own |
+| 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript, Go and Rust through tree-sitter; Terraform through a small scanner of its own |
 | 🌐 Import and call graph | Files, imports, definitions and calls, ranked by how much leans on each file |
 | 📊 Maps and tools | One map per question: routes, tables, env vars, dependencies, docs, surface, links, variants, drift |
 | 💾 State directory | Parse cache and graph caches, kept outside your repo, with the prediction ledger beside them |
@@ -130,7 +130,7 @@ graph LR
 │       ├── *_map.py      # Route, table, env, dependency and docs maps
 │       ├── *_tool.py     # One answer per command
 │       ├── *_hook.py     # Editor hook notes
-│       ├── lang/         # Python, TypeScript, Go and Terraform readers
+│       ├── lang/         # Python, TypeScript, Go, Rust and Terraform readers
 │       ├── variants*.py  # Near-copies of a repo and their drift
 │       └── links/        # Cross-checkout links
 ├── tests/                # Tests that need no gingugu
@@ -195,7 +195,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 
 The package has no infrastructure to deploy. Its parts:
 
-- **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Terraform)
+- **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Rust, Terraform)
 - **`links/`** and **`variants`**: what sibling checkouts depend on, and how near-copies diverge
 - **Maps**: routes, tables, env vars, dependencies and docs, each with a hook and a tool
 - **Surface and symbols**: entry points, call resolution and reach
