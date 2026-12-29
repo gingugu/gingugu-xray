@@ -8,7 +8,7 @@ from .. import dep_scan
 from ..lang import is_test
 from ..symbols import Symbols
 from ..symbols_model import Node
-from . import siblings
+from . import Declaring, siblings
 
 
 def module(path: str) -> str | None:
@@ -23,7 +23,7 @@ def module(path: str) -> str | None:
     return ".".join(parts) if parts and all(p.isidentifier() for p in parts) else None
 
 
-class PythonReader:
+class PythonReader(Declaring):
     lang = "python"
     extensions = (".py",)
 
@@ -48,14 +48,15 @@ class PythonReader:
             root / f"{package}.py",
         )
 
-    def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> Node | None:
+    def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
         modules = {m: p for p in sym.defs if not is_test(p) and (m := module(p))}
         parts = spec.split(".")
         for cut in range(len(parts) - 1, 0, -1):  # the longest module name first
             path = modules.get(".".join(parts[:cut]))
             if path is not None:
-                return self._definition(sym, path, ".".join(parts[cut:]))
-        return None
+                node = self._definition(sym, path, ".".join(parts[cut:]))
+                return [node] if node else []
+        return []
 
     @staticmethod
     def _definition(sym: Symbols, path: str, qual: str) -> Node | None:

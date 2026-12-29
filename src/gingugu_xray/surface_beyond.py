@@ -37,11 +37,11 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import beyond, dep_scan, hook_common, surface, surface_flow
+from . import beyond, hook_common, surface, surface_flow
 from .beyond import siblings as sib
 from .lang import is_test
 from .symbols import Symbols
-from .symbols_model import Node, Out, Sink
+from .symbols_model import Entry, Node, Out, Sink
 
 MAX_DEPTH = 3  # packages deep: this repo's call is 1, what that package calls is 2...
 MAX_CHECKOUTS = 8  # sibling checkouts read for one map
@@ -85,7 +85,7 @@ def package_of(call: Out) -> str | None:
     """The package an out-call lands in, as ``dep_scan`` names it; None for a
     file whose language has no reader."""
     reader = beyond.for_path(call[0])
-    return dep_scan.import_package(reader.lang, call[2]) if reader else None
+    return reader.package(call[2]) if reader else None
 
 
 class _World:
@@ -157,15 +157,15 @@ class _Checkout:
 
     def _provider(self, reader, package: str) -> _Checkout | None:
         """The checkout to follow ``package`` into, or None when it is not followed."""
-        decl = dep_scan.match(reader.lang, package, self.declared)
-        if decl is None or self.depth >= MAX_DEPTH:
+        declared = reader.declares(self.declared, package)
+        if declared is None or self.depth >= MAX_DEPTH:
             return None
-        return self.world.checkout(reader, decl.name, package, self.depth + 1)
+        return self.world.checkout(reader, declared, package, self.depth + 1)
 
     def _follow(self, call: Out, own: set[Sink]) -> None:
         path, caller, spec, name, line = call
         reader = beyond.for_path(path)
-        package = dep_scan.import_package(reader.lang, spec) if reader else None
+        package = reader.package(spec) if reader else None
         if package is None:
             return  # no reader for the language, or not a package after all
         there = self._provider(reader, package)
@@ -206,11 +206,11 @@ class _Checkout:
         names here, or None when it names none."""
         key = (reader.lang, spec, name)
         if key not in self._reach:
-            node = reader.locate(self.root, self.sym, package, spec, name)
-            if node is None:
+            nodes = reader.locate(self.root, self.sym, package, spec, name)
+            if not nodes:
                 self._reach[key] = None
             else:
-                start = surface_flow.from_node(node)
+                start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))
                 sinks = self._distinct(surface.reach(start, self.graph, self.at, self.useful))
                 seen = surface_flow.walk(start, self.graph, surface.MAX_VIA)
                 loose = [row for n in seen for row in self.loose.get(n, ())]
