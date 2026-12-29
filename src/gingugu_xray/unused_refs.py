@@ -30,6 +30,7 @@ import tokenize
 from collections import Counter
 from pathlib import Path
 
+from . import safe_git
 from .lang import extensions, is_test
 from .scan import XrayError
 
@@ -104,16 +105,16 @@ def prose_hits(
 
 def _tracked(repo: Path, stats: dict) -> list[str]:
     """Tracked code files, relative to the repo (one git call)."""
-    args = ["git", "-c", "core.fsmonitor=false", "ls-files", "-z", "--"]
+    args = ["git", "ls-files", "-z", "--"]
     args += [f"*{ext}" for ext in (*extensions(), *_TEMPLATE_EXT)]
     args += [f"*{name}" for name in _MANIFESTS]
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
     stats["git_calls"] += 1
     try:
+        env = safe_git.env(repo, GIT_TIMEOUT_S)
         out = subprocess.run(
             args, cwd=repo, env=env, capture_output=True, timeout=GIT_TIMEOUT_S, check=False
         )
-    except (OSError, subprocess.TimeoutExpired) as exc:
+    except (OSError, subprocess.TimeoutExpired, safe_git.ConfigUnreadable) as exc:
         raise XrayError(f"cannot run git: {type(exc).__name__}") from exc
     if out.returncode != 0:
         raise XrayError(f"git ls-files failed (exit {out.returncode})")

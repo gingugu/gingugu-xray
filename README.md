@@ -123,6 +123,7 @@ graph LR
 │       ├── cli.py        # The gingugu-xray command
 │       ├── host.py       # The one door to gingugu
 │       ├── scan.py       # Lists and reads a checkout's files
+│       ├── safe_git.py   # Runs git so a checkout's config runs no command
 │       ├── extract.py    # Builds the import graph
 │       ├── symbols*.py   # Definitions, calls and call resolution
 │       ├── surface*.py   # Entry points and the sinks they reach
@@ -134,7 +135,8 @@ graph LR
 │       └── links/        # Cross-checkout links
 ├── tests/                # Tests that need no gingugu
 ├── .github/
-│   └── workflows/        # CI and the PyPI release
+│   ├── workflows/        # CI and the PyPI release
+│   └── dependabot.yml    # Keeps the pinned actions current
 ├── CHANGELOG.md
 └── pyproject.toml
 ```
@@ -182,6 +184,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 ## Security 🔒
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
+- Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified
 - No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
 - State lives outside the repo, and every cache is treated as untrusted input
   when read back

@@ -5,18 +5,18 @@ repo, a source file too big to be real, or a git config that tries to run a
 program. Every file we decline is returned with a reason rather than dropped
 silently, because a graph that quietly omits files looks complete and is not.
 
-Git is invoked with ``core.fsmonitor`` forced off and optional locks disabled.
-A repo's own config can set ``core.fsmonitor`` to an arbitrary command that git
-then runs on ``ls-files``/``status``; ``-c`` outranks the repo config, and a
-read-only analysis has no business taking index locks.
+Git is invoked through ``git`` below, in the environment ``safe_git`` builds:
+no command the checkout's own config names - a filter, a hook, a diff driver, a
+fetch helper, ``core.fsmonitor`` - is run, and a read never takes an index lock.
 """
 
 from __future__ import annotations
 
 import fnmatch
-import os
 import subprocess
 from pathlib import Path
+
+from . import safe_git
 
 
 class XrayError(Exception):
@@ -28,12 +28,11 @@ def git(
 ) -> subprocess.CompletedProcess[bytes]:
     """``timeout`` is for a git call whose size someone else chose (a brief's range);
     ``input`` is stdin (the object ids handed to ``cat-file --batch``)."""
-    env = {**os.environ, "GIT_OPTIONAL_LOCKS": "0"}
     try:
         return subprocess.run(
-            ["git", "-c", "core.fsmonitor=false", *args],
+            ["git", *args[:1], *safe_git.flags(*args[:1]), *args[1:]],
             cwd=cwd,
-            env=env,
+            env=safe_git.env(cwd, timeout),
             capture_output=True,
             check=False,
             timeout=timeout,
@@ -41,6 +40,8 @@ def git(
         )
     except subprocess.TimeoutExpired as exc:
         raise XrayError(f"git {args[0] if args else ''} took over {timeout}s") from exc
+    except safe_git.ConfigUnreadable as exc:
+        raise XrayError(f"cannot read the git config in {cwd}: {exc}") from exc
     except OSError as exc:
         raise XrayError(f"cannot run git in {cwd}: {exc}") from exc
 

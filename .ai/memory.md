@@ -6,13 +6,13 @@ and current; update it whenever any of those change. -->
 
 ## Module Map
 
-Package `gingugu_xray` (`src/gingugu_xray/`, 213 modules, each under 300 lines). Tests in `tests/` (155 test modules, about 2,230 tests) need no gingugu.
+Package `gingugu_xray` (`src/gingugu_xray/`, 214 modules, each under 300 lines). Tests in `tests/` (156 test modules, about 2,230 tests) need no gingugu.
 
 | Area | Modules | What it holds |
 |---|---|---|
 | The door | `host.py`, `util.py` | `host.py` is the only module that imports gingugu: state dir, version, project namespace, scar hits, namespace grants. `util.py` holds `utcnow_iso` and `safe_session`, byte-identical to gingugu's |
 | Command | `cli.py` | The `gingugu-xray` command (`run`) and `gingugu xray` (`main`): `brief`, `history`, `blindspots`, `docs`, `env`, `tables`, `deps`, `routes`, `surface`, `unused`, `links`, `variants`, `drift`, `score` |
-| Reading a checkout | `scan.py`, `extract.py`, `model.py`, `resolve.py`, `resolve_walk.py`, `parse_cache.py`, `local.py` | Read sources and manifests from disk (untrusted), build the import graph, cache parses by content. `extract.EXTRACTOR_VERSION` invalidates older graphs |
+| Reading a checkout | `scan.py`, `safe_git.py`, `extract.py`, `model.py`, `resolve.py`, `resolve_walk.py`, `parse_cache.py`, `local.py` | Read sources and manifests from disk (untrusted), build the import graph, cache parses by content. `safe_git` builds the environment and options every git call runs with, so the filters, hooks, fetch helpers and diff drivers a checkout's own config names are not run. `extract.EXTRACTOR_VERSION` invalidates older graphs |
 | Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `terraform*.py` (own scanner) |
 | Graph math | `rank.py`, `hotspots.py`, `history.py` | Directed rank, blast, churn, co-change, blind spots |
 | Symbols | `symbols*.py` | Definitions, calls and call resolution (the symbol graph), value use, dispatch |

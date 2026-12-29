@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- **X-ray's git calls do not run commands a checkout's own git config names.**
+  Measured with planted configs and now closed: clean, smudge and process
+  filters (including one in a submodule, and ones with awkward names), hooks in
+  `.git/hooks`, at `core.hooksPath` or defined as `hook.<name>.command`, the
+  fetch a checkout posing as a partial clone starts for a missing object
+  (`core.sshCommand`, `remote.<name>.uploadpack`), and external diff and
+  textconv drivers. `core.fsmonitor` stays forced off. A filter you installed
+  yourself, such as git LFS in `~/.gitconfig`, keeps running; one set only in
+  the checkout's own config (`git lfs install --local`) does not, so such a
+  file can show as modified in a brief. This matters for a checkout that
+  arrived with its `.git` directory, such as an archive or a shared folder;
+  `git clone` does not carry that config.
+- CI and release actions are pinned to commit hashes, with Dependabot proposing
+  updates.
+
 ### Changed
 
 - The README describes gingugu as the brain your coding agents share, and X-ray
