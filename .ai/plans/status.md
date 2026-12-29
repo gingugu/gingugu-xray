@@ -6,16 +6,7 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`).** The
-  Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
-  understands the code, and says the tool, command and hooks are implemented here and wired in by
-  gingugu. Matches gingugu #266. Wording only.
-- **Lint skips the hook kit (2026-12-28, `docs/rebrand-positioning`).** `ruff` and `black` exclude
-  `.claude/`, as gingugu does: those files are written by `gingugu harness`, not part of the package.
-
-## Recently Completed
-
-- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased; stacked on `fix/guard-limits-and-package-reach`).**
+- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased).**
   A fourth code language, covered by every map Go is covered by. `EXTRACTOR_VERSION` 29.
   - Reading: `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range; `is_test` by Cargo's layout:
     `tests/` and `benches/` above `src` only), `rust_cargo.py` (package, `[lib]`, `[[bin]]`, layout roots,
@@ -58,6 +49,8 @@ Recently Completed. Note anything blocked, and on what. -->
     `test_xray_surface_rust.py`, `_mounts.py`, `test_xray_surface_beyond_rust.py`, `_values.py`, `_reach.py`,
     `test_xray_deps_rust.py`, `test_xray_rust_maps.py`, `test_xray_surface_installed_rust.py`.
 
+## Recently Completed
+
 - **The surface map follows calls out of the repo, in every language (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
   - **Contract** (`beyond/`): a `Reader` per language (`package`, `declares`, `identity`, `same`, `holds`,
     `locate`, `shown`; optional `direct`, `group`, `also_declared`; `Declaring` answers the first two through
@@ -67,7 +60,8 @@ Recently Completed. Note anything blocked, and on what. -->
     itself (re-exports, inherited members, `<fn>.return`, the class a field or variable holds).
   - **Who is read** (`beyond/installed.py`, then `beyond/siblings.py`): the copy the repo has installed first
     (`installed_py.py` dist-info in the root virtualenv, `installed_node.py` `node_modules`, `installed_go.py`
-    `replace` / `vendor/modules.txt` / module cache, `installed_tf.py` `.terraform/modules/modules.json`), read as
+    `replace` / `vendor/modules.txt` / module cache, `installed_rust.py` path dependency / untracked `vendor/<crate>` /
+    Cargo registry at the locked version, `installed_tf.py` `.terraform/modules/modules.json`), read as
     a plain directory (`plain_tree.py`: no link followed, 4,000 files / 64 MB / 4,000 folders or the tree is
     refused whole, cached under a fingerprint of name, version and each file's path, size and mtime); an
     editable, linked or replaced install is the checkout it points at. Otherwise the sibling rule: the caller
@@ -82,7 +76,8 @@ Recently Completed. Note anything blocked, and on what. -->
     fails is a package not followed. `not_followed` and `unresolved` are counted at every level.
   - **Languages**: Python (`beyond/python.py`, `symbols_out.py`, `symbols_alias.py`, `symbols_call.py`), Go
     (`beyond/go.py`, `go_mod.py`, `lang/go_symbols_out.py`, `go_symbols_shown.py`, `go_imports.py`), TS/JS
-    (`beyond/typescript.py`, `lang/ts_out.py`, `ts_leave.py`), Terraform (`beyond/terraform.py`,
+    (`beyond/typescript.py`, `lang/ts_out.py`, `ts_leave.py`), Rust (`beyond/rust.py`, `redirect.py`,
+    `lang/rust_symbols_out.py`), Terraform (`beyond/terraform.py`,
     `lang/terraform_surface.py`).
   - **Terraform in the surface map**: a Lambda block is a `lambda` entry starting at its Python or Node
     handler, a module block an `iac` entry reaching what its directory deploys; the Terraform parse keeps line
@@ -91,13 +86,19 @@ Recently Completed. Note anything blocked, and on what. -->
     parameter but `ref` (`terraform_surface.clean`); `names` mode prints no other package's name, version or
     path (`Beyond.far`, `ELSEWHERE`); an inline entry keeps its callback's last line (`Entry.end`) so sinks
     found for its scope later belong to it; module edges, outs and unresolved rows are bounded.
-  - `MEMORY_XRAY_BEYOND`: `0`/`off`/`false` off, `names` follows and hides. `EXTRACTOR_VERSION` 27.
+  - `MEMORY_XRAY_BEYOND`: `0`/`off`/`false` off, `names` follows and hides. `EXTRACTOR_VERSION` 28 (29 with Rust).
   - **Measured on gingugu**: 33 installed packages followed, 41 s with nothing cached and under 1 s after;
     `code_xray` reaches 62 sinks through `gingugu_xray`.
   - **Tests**: `test_xray_surface_beyond.py` (22), `_py_shapes.py`, `_go.py` (15), `_go_shapes.py`, `_ts.py`
     (18), `_ts_shapes.py`, `_ts_packages.py`, `_tf.py` (12), `_hardening.py` (4), `test_xray_surface_tf.py` (6),
     `test_xray_surface_installed.py` (31), `test_xray_plain_tree.py` (10).
-- **A redirected working tree is refused (2026-12-29, same branch).** `safe_git.env` raises when the checkout's
+- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`).** The
+  Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
+  understands the code, and says the tool, command and hooks are implemented here and wired in by
+  gingugu. Matches gingugu #266. Wording only.
+- **Lint skips the hook kit (2026-12-28, `docs/rebrand-positioning`).** `ruff` and `black` exclude
+  `.claude/`, as gingugu does: those files are written by `gingugu harness`, not part of the package.
+- **A redirected working tree is refused (2026-12-29, `fix/guard-limits-and-package-reach`).** `safe_git.env` raises when the checkout's
   own config sets `core.worktree` and the working tree git then names is not the folder holding the `.git`
   above the call, or there is no `.git` above it and `GIT_DIR` is not set (a bare-layout folder); a submodule's
   own setting passes. The check runs with every override already in force.

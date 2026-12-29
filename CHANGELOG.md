@@ -47,8 +47,8 @@ All notable changes to this project are documented here. The format follows
     `node_modules`, Go `replace`, `vendor/` and the module cache, Cargo's
     registry (at the version `Cargo.lock` records) or a vendored crate, and
     `.terraform/modules`. Source only: nothing is imported or run. An editable
-    install, an `npm link` or a Go `replace` to a folder resolves to the
-    checkout it points at. When the installed copy cannot be found or read,
+    install, an `npm link`, a Go `replace` to a folder or a Cargo `path`
+    dependency resolves to the checkout it points at. When the installed copy cannot be found or read,
     the fallback is a sibling checkout: your manifest declares the dependency,
     and exactly one sibling says it is that project and holds the package. A
     folder that merely contains the package, or two checkouts claiming one
@@ -72,6 +72,9 @@ All notable changes to this project are documented here. The format follows
     output with the source under `src/`, `new Client()` then a method, fields
     of package objects, chains of results, inherited methods, `this.m()` in a
     class that extends a package's class, and packages inside a monorepo.
+  - **Rust**: `crate::path::f()`, `pub use` re-exports, methods on a struct of
+    the crate, on its fields and on what its functions return, workspace
+    member crates, and a facade crate's re-exports followed on.
   - **Terraform**: a `module` block whose source leaves the repo. A git source
     means the checkout whose git origin is that host, owner and name; a
     relative source means that folder beside the repo; a registry source is
