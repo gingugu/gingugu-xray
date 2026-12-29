@@ -29,7 +29,7 @@ from __future__ import annotations
 
 from ..symbols_shape import is_qual
 from ..symbols_walk import MODULE
-from . import rust_macro_walk
+from . import rust_macro_walk, rust_mount_walk
 from . import rust_shapes_walk as shapes
 from . import rust_surface_walk as surface
 from .rust_walk import ident, segments, txt
@@ -76,7 +76,7 @@ def type_path(node, owner: str | None) -> str | None:
 class _Walk:
     def __init__(self) -> None:
         keys = ("defs", "homes", "calls", "types", "results", "impls", "traits", "entries", "sql")
-        keys += ("chains", "fields")
+        keys += ("chains", "fields", "mounts")
         self.out: dict[str, list] = {k: [] for k in keys}
         self.other = 0
         self.built: dict[str, set[str]] = {}  # scope -> names bound to a built string
@@ -248,6 +248,8 @@ class _Walk:
                     self.other += 1
                 for entry in surface.routes(node, scope):
                     self._keep("entries", entry)
+                for mount in rust_mount_walk.mounts(node, scope):
+                    self._keep("mounts", mount)
                 if (flag := surface.sql(node, scope, self.built.get(scope, set()))) is not None:
                     self._keep("sql", flag)
             elif t == "macro_invocation":  # a token tree: its calls are read apart
@@ -290,4 +292,4 @@ def walk(root) -> dict:
             w.items(node, a, b, stack)
         else:
             w.body(node, a, b)
-    return {**w.out, "mounts": [], "other": w.other}
+    return {**w.out, "other": w.other}

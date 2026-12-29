@@ -13,8 +13,9 @@ Entries:
   ``web::resource("/p").route(web::post().to(create))``. One entry per verb, labelled
   ``route.<verb>``; the handler is a name, a ``module::name`` path, or an inline closure.
 
-A router nested under a prefix (``.nest``, ``web::scope``) is not followed, so such
-a route is listed without the prefix. warp filters are not read.
+A route carries the prefixes it is nested under (``rust_mount_walk``): a
+``web::scope`` or ``.nest`` it is written inside, and across functions and files
+through mount records. warp filters are not read.
 
 ``sql``: a query-running call (``surface_catalog.SQL_METHODS``) whose first argument
 is built at runtime - ``format!``, a ``+`` concatenation, or a name bound to one.
@@ -57,8 +58,8 @@ def _callee(call):
     return fn
 
 
-def _entry(scope: str, label: str, form: str, x: str, y: str, node, route: str, span=(0, 0)):
-    rec = [scope, label, form, x, y, _line(node), *span, sr.method_of(label), sr.clean(route), ""]
+def _entry(scope, label, form, x, y, node, route: str, span=(0, 0), recv: str = ""):
+    rec = [scope, label, form, x, y, _line(node), *span, sr.method_of(label), sr.clean(route), recv]
     return rec
 
 
@@ -81,21 +82,24 @@ def decorated(qual: str, attrs: list, node) -> list[list]:
 
 
 def _handler(scope: str, verb: str, node, call, route: str) -> list | None:
-    label = f"route.{verb}"
+    from . import rust_mount_walk as mw  # it reads this module's helpers
+
+    label, recv = f"route.{verb}", mw.recv_of(call)
+    route = sr.join(mw.prefix_of(call), route)  # a scope or a nest it is written inside
     while node is not None and node.type in _PEEL:
         node = next(iter(node.named_children), None)
     if node is None:
         return None
     if node.type == "identifier":
-        return _entry(scope, label, "n", txt(node), "", call, route)
+        return _entry(scope, label, "n", txt(node), "", call, route, recv=recv)
     if node.type == "scoped_identifier":
         segs = segments(node)
         if segs and len(segs) >= 2 and all(ident(s) for s in segs[-2:]):
-            return _entry(scope, label, "a", segs[-2], segs[-1], call, route)
+            return _entry(scope, label, "a", segs[-2], segs[-1], call, route, recv=recv)
         return None
     if node.type == "closure_expression":
         span = (_line(node), node.end_point[0] + 1)
-        return _entry(scope, label, "i", "", "", call, route, span)
+        return _entry(scope, label, "i", "", "", call, route, span, recv)
     return None
 
 

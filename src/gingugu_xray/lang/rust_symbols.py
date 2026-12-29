@@ -266,11 +266,17 @@ class _Linker:
             for far in sym["chains"]:  # a method on a field or on a call's result
                 shaped = [far[0], "a", far[2], far[5], far[6]]
                 self._record(col, rel, shaped, self.chains.resolve(rel, far))
-            col.close(rel, resolve)
+            col.close(rel, resolve, value=_router)
         col.finish()
         out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
         out.aliases = rust_symbols_out.aliases(self)
         return out
+
+
+def _router(rel: str, scope: str, form: str, x: str, y: str):
+    """The router a name stands for: the one a ``let`` in that function bound, or the
+    unnamed routers the function builds (``rust_mount_walk.ROUTER``)."""
+    return (rel, scope, x) if form == "n" else None
 
 
 def link(raws: dict[str, dict], tree: Tree) -> Symbols:
