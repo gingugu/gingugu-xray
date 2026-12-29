@@ -107,7 +107,8 @@ class Siblings:
         if reader.lang not in self._by_identity:
             index: dict[str, list[Path]] = {}
             for child in self._checkouts():
-                if name := reader.identity(child):
+                names = reader.identity(child) or ()
+                for name in (names,) if isinstance(names, str) else names:
                     index.setdefault(name, []).append(child)
             self._by_identity[reader.lang] = index
         named = self._by_identity[reader.lang].get(reader.same(declared_name), ())

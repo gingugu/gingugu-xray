@@ -51,9 +51,11 @@ class Reader(Protocol):
         (``siblings.declared``) depends on ``package``; None when it does not."""
         ...
 
-    def identity(self, root: Path) -> str | None:
+    def identity(self, root: Path) -> str | list[str] | None:
         """The project the checkout at ``root`` says it is, spelled so that it
-        equals ``same`` of the name a dependent declares; None when it says none."""
+        equals ``same`` of the name a dependent declares; None when it says none.
+        Several names when it can be meant in several ways (a Terraform module's
+        repo by its origin, or by its folder from a relative source)."""
         ...
 
     def same(self, declared: str) -> str:
@@ -90,9 +92,9 @@ class Declaring:
 
 
 def _registry() -> tuple[Reader, ...]:
-    from . import python
+    from . import python, terraform
 
-    return (python.READER,)
+    return (python.READER, terraform.READER)
 
 
 READERS: tuple[Reader, ...] = _registry()

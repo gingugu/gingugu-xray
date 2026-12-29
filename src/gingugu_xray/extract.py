@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import lang, validate
 from . import parse_cache as _pc
+from .lang import terraform_surface
 from .model import Edge, FileInfo, LangResult
 from .scan import XrayError as XrayError
 from .scan import commit, is_manifest, read_sources, read_tree, resolve_commit, toplevel
@@ -202,6 +203,7 @@ def extract(
     seen: set[str] = set()
     before = _pc.load(parse_cache, EXTRACTOR_VERSION) if parse_cache else {}
     after: _pc.Raws = {}
+    deferred: list = []
     for adapter in lang.ADAPTERS:
         mine = {p: b for p, b in sources.items() if lang.for_path(p) is adapter}
         wanted = {p: b for p, b in manifests.items() if is_manifest(p, adapter.manifests)}
@@ -237,10 +239,12 @@ def extract(
         out.external += res.external
         out.parse_errors.extend(res.parse_errors)
         out.symbols = merge(out.symbols, res.symbols)  # every language's, one graph
+        deferred.extend(res.deferred)
         skipped.extend(res.skipped)
 
     # The brain refuses a payload whole over one dangling or repeated edge, so an
     # adapter's mistake is contained here: such an edge is counted, not shipped.
+    out.edges.extend(terraform_surface.settle(out.symbols, deferred, seen))
     edges: dict[tuple[str, str], Edge] = {}
     for e in _resolve_suffixes(out.edges, seen):
         if e.src not in seen or e.dst not in seen or e.src == e.dst:
