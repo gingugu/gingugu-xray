@@ -173,16 +173,11 @@ def _packages(root: Path) -> list[tuple[str, str]]:
         else set()
     )
     folders: list[str] = []
-    for entry in dict.fromkeys(
-        e for e in (members if isinstance(members, list) else ()) if isinstance(e, str)
-    ):
+    listed = [e for e in (members if isinstance(members, list) else ()) if isinstance(e, str)]
+    spelled = (_join("", e.strip("/")) if "\\" not in e else None for e in listed[:MAX_MEMBERS])
+    for entry in dict.fromkeys(e for e in spelled if e):  # one spelling of each folder
         if len(folders) >= MAX_MEMBERS:
             break
-        if not isinstance(entry, str) or entry.startswith("/") or ".." in entry.split("/"):
-            continue
-        entry = _join("", entry.strip("/")) if "\\" not in entry else None
-        if not entry:
-            continue  # the root package (listed already), or no folder of this checkout
         if entry.endswith("/*"):
             base = entry[:-2]
             if not _real(root, base):

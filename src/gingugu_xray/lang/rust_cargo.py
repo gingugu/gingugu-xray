@@ -100,9 +100,9 @@ def _paths(directory: str, tables: list[dict]) -> tuple[dict[str, str], set[str]
     return found, renamed & set(found)
 
 
-def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str], list[str]] | None:
+def workspace_paths(path: str, data: bytes) -> tuple | None:
     """What ``[workspace.dependencies]`` of the manifest ``path`` points at by ``path``,
-    the renamed keys, and its ``members`` patterns; None for no workspace root."""
+    the renamed keys, and its ``members`` and ``exclude`` patterns; None for no workspace root."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -111,11 +111,12 @@ def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str], l
         return None
     parent = str(PurePosixPath(path).parent)
     table = _table(doc["workspace"], "dependencies")
-    listed = doc["workspace"].get("members")
-    members = [
-        m for m in (listed if isinstance(listed, list) else [])[:MAX_TARGETS] if isinstance(m, str)
-    ]
-    return (*_paths("" if parent == "." else parent, [table]), members)
+    lists = [doc["workspace"].get(k) for k in ("members", "exclude")]
+    members, exclude = (
+        [m for m in (found if isinstance(found, list) else [])[:MAX_TARGETS] if isinstance(m, str)]
+        for found in lists
+    )
+    return (*_paths("" if parent == "." else parent, [table]), members, exclude)
 
 
 def _inside(directory: str, rel: str | None) -> str | None:

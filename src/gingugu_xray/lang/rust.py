@@ -77,7 +77,9 @@ class RustAdapter:
         files = set(raws)
         packages, shared, ordered = [], {}, sorted(files)
         # the nearest manifests first, should a repo carry more than are read
-        for mpath in sorted(manifests, key=lambda m: (m.count("/"), m))[:MAX_MANIFESTS]:
+        nearest = sorted(manifests, key=lambda m: (m.count("/"), m))
+        out.skipped += [(m, "too many manifests") for m in nearest[MAX_MANIFESTS:]]
+        for mpath in nearest[:MAX_MANIFESTS]:
             ours = rust_cargo.workspace_paths(mpath, manifests[mpath])
             if ours is not None:
                 shared[mpath.rpartition("/")[0]] = ours
@@ -87,7 +89,7 @@ class RustAdapter:
             elif not rust_cargo.is_workspace(manifests[mpath]):
                 out.skipped.append((mpath, "malformed"))
         tree = rust_modules.place(raws, packages, shared)
-        entries = {r for p in packages for r in (p.lib, *p.programs) if r}
+        entries = {r for p in tree.built for r in (p.lib, *p.programs) if r}
         for rel, raw in raws.items():
             if raw["err"]:
                 out.parse_errors.append(rel)

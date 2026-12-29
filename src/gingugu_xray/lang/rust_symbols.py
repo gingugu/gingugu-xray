@@ -200,7 +200,7 @@ class _Linker:
         hits = self.methods[crate].get(f"{short}.{name}", ())
         if len(hits) == 1:
             return ("n", *hits[0])
-        for tfile, tqual in self.of_type.get((crate, short), ()):  # a trait's default method
+        for tfile, tqual in list(self.of_type.get((crate, short), ()))[:MAX_GLOBS]:  # a default
             if f"{tqual}.{name}" in self.out.defs[tfile]:
                 return ("n", tfile, f"{tqual}.{name}")
         return None
@@ -219,12 +219,12 @@ class _Linker:
             ty = self._path(rel, self._inline(rel, rec[0]), [rec[0].rpartition(".")[0] or rec[2]])
         if ty is None or ty[0] != "n" or (ty[1], ty[2]) not in self.traits:
             return None
-        found = []
-        for file, name, inline in list(self.impls.get((ty[1], ty[2]), ()))[:MAX_PUBLIC]:
-            hit = self._method(self._path(file, inline, [name]), rec[3])
-            if hit is not None and hit[0] == "n":
-                found.append((hit[1], hit[2]))
-        return found
+        key = ("impl", ty[1], ty[2], rec[3])  # asked once for a trait's method, not per call
+        if key not in self._globbed:
+            rows = list(self.impls.get((ty[1], ty[2]), ()))[:MAX_PUBLIC]
+            hits = [self._method(self._path(f, inline, [name]), rec[3]) for f, name, inline in rows]
+            self._globbed[key] = [(h[1], h[2]) for h in hits if h is not None and h[0] == "n"]
+        return self._globbed[key]
 
     def call(self, rel: str, rec: list) -> Hit | None:
         caller, form, x, y = rec[0], rec[1], rec[2], rec[3]

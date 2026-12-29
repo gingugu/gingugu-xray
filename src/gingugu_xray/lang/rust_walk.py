@@ -29,7 +29,11 @@ ABSOLUTE = "priv"
 
 
 def txt(node) -> str:
-    return node.text.decode("utf-8", errors="replace") if node is not None else ""
+    """A node's text; a raw identifier (``r#name``) as the name it spells."""
+    if node is None:
+        return ""
+    text = node.text.decode("utf-8", errors="replace")
+    return text.removeprefix("r#") if node.type.endswith("identifier") else text
 
 
 def ident(name: object) -> bool:

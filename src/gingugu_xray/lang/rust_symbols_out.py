@@ -102,6 +102,8 @@ def aliases(linker) -> dict[Node, Node]:
     heads: dict[str, dict[str, list[str]]] = {}
     for (crate, short), traits in linker.of_type.items():
         owner = types.get((crate, short), ())
+        if len(out) >= MAX_ALIASES:
+            break
         if len(owner) != 1:
             continue
         for tfile, tqual in traits:

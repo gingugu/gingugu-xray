@@ -17,7 +17,7 @@ guesses: a path whose first segment is none of those is external.
 
 from __future__ import annotations
 
-import fnmatch
+import re
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
@@ -32,6 +32,7 @@ PRIMITIVES = frozenset(
 )
 _ROOT_NAMES = ("lib.rs", "main.rs", "mod.rs")
 MAX_ROUNDS = 8  # path dependencies of path dependencies followed to decide who is built
+MAX_MATCHES = 2_000_000  # member patterns tried against folders, for one repo
 MAX_MOD_DEPTH = 64  # modules deep a file may sit
 
 
@@ -44,6 +45,7 @@ class Tree:
     edges: list[tuple[str, str]] = field(default_factory=list)  # (file, child module file)
     missing: int = 0  # `mod x;` with no file behind it
     owner: dict[str, Package] = field(default_factory=dict)  # root -> its package
+    built: list[Package] = field(default_factory=list)  # the packages that stand
 
 
 def _child_dir(rel: str, is_root: bool) -> str:
@@ -131,43 +133,67 @@ def _above(dirs, directory: str, strict: bool = True) -> str | None:
         here = here.rpartition("/")[0]
 
 
+def _member(pattern: str) -> re.Pattern | None:
+    """A ``members`` or ``exclude`` entry as Cargo reads it: a folder, ``*`` within one."""
+    path = _join("", pattern.strip("/"))
+    if not path:
+        return None
+    return re.compile("/".join(re.escape(p).replace(r"\*", "[^/]*") for p in path.split("/")))
+
+
 def _standing(packages: list[Package], shared: dict) -> tuple[list[Package], dict]:
-    """The packages Cargo would build, and the workspace tables that count. A manifest
-    inside another package's folder is one only when a package that stands names its
-    folder: as a ``path`` dependency, or as a member of its workspace. Any other is
-    a file in the repo: it claims no source and declares nothing for anyone."""
+    """The packages Cargo would build, and the workspace tables that count. A
+    package with no package above it stands: a repo may hold several builds. One
+    inside another package's folder stands only when a manifest that counts names
+    it: as a ``path`` dependency, or as a member of its workspace (and not under
+    ``exclude``). The rest are files in the repo: they claim no source and declare
+    nothing for anyone."""
     at = {p.directory: p for p in packages}
-    standing = {d for d in at if d == "" or _above(at, d) is None}
-    roots: dict = {}
+    every = set(at) | set(shared)
+    standing = {d for d in at if _above(at, d) is None}
+    standing |= {d for d in shared if _above(at, d, False) is None}
+    room = MAX_MATCHES
     for _ in range(MAX_ROUNDS):
-        roots = {d: ws for d, ws in shared.items() if d in standing or _above(at, d, False) is None}
-        named = {where for d in standing for where in at[d].local.values()}
-        for d, (paths, _renamed, members) in roots.items():
+        named = {where for d in standing & set(at) for where in at[d].local.values()}
+        for d in standing & set(shared):
+            paths, _renamed, members, exclude = shared[d]
             named.update(paths.values())
             base = f"{d}/" if d else ""
-            pats = [base + m.strip("/").removeprefix("./") for m in members]
-            named.update(p for p in at if any(fnmatch.fnmatchcase(p, pat) for pat in pats))
-        grown = standing | (named & set(at))
+            pats = [m for m in map(_member, dict.fromkeys(members)) if m is not None]
+            skip = [m for m in map(_member, dict.fromkeys(exclude)) if m is not None]
+            for p in sorted(every):
+                tail = p[len(base) :] if p.startswith(base) and p != d else None
+                room -= len(pats) + len(skip)
+                if tail is None or room < 0:
+                    continue
+                hit = any(m.fullmatch(tail) for m in pats)
+                if hit and not any(m.fullmatch(tail) for m in skip):
+                    named.add(p)
+        grown = standing | (named & every)
         if grown == standing:
             break
         standing = grown
-    return [p for p in packages if p.directory in standing], {d: ws[:2] for d, ws in roots.items()}
+    roots = {d: ws[:2] for d, ws in shared.items() if d in standing}
+    return [p for p in packages if p.directory in standing], roots
 
 
 def place(raws: dict[str, dict], packages: list[Package], shared: dict | None = None) -> Tree:
     """Every file's crate and module path, from the packages' roots outward.
     ``shared``: workspace folder -> ``rust_cargo.workspace_paths`` of its manifest.
-    A file two packages name as a root is the outer one's, as it is for Cargo."""
+    A root file belongs to the nearest package that stands above it and to no other."""
     tree = Tree()
     packages, shared = _standing(packages, shared or {})
+    tree.built = packages
     tree.deps = _linked(packages, shared)
+    at = {p.directory: p for p in packages}
     for pkg in sorted(packages, key=lambda p: (p.directory.count("/") + bool(p.directory))):
         for root in (pkg.lib, *pkg.programs, *pkg.side):
-            if root and root in raws and root not in tree.crate:
+            if not root or _above(at, root.rpartition("/")[0], False) != pkg.directory:
+                continue  # a file in another package's folder is that package's
+            if root in raws and root not in tree.crate:
                 tree.owner[root] = pkg
                 _grow(tree, raws, root)
     rest = sorted(raws, key=lambda r: (PurePosixPath(r).name not in _ROOT_NAMES, r.count("/"), r))
-    at = {p.directory: p for p in packages}
     for rel in rest:
         if rel not in tree.crate:
             # A file no manifest names (a fixture, a script) is built with the package

@@ -127,8 +127,14 @@ def _vendor(env: ins.Installed) -> dict[str, list[Path]] | None:
     for name in ("config", "config.toml"):
         if not (env.home / ".cargo" / name).is_file():
             continue
+        if siblings.read(env.home / ".cargo" / name) is None:
+            found = {}  # a config that will not be read here: what Cargo builds is not known
+            break
         sources = siblings.toml(env.home / ".cargo" / name).get("source")
         sources = sources if isinstance(sources, dict) else {}
+        crates_io = sources.get("crates-io")
+        if isinstance(crates_io, dict) and "replace-with" in crates_io:
+            found = {}  # replaced: by a directory read below, or by a source not read at all
         at, where = "crates-io", None
         for _ in range(MAX_INDEXES):
             source = sources.get(at)
@@ -137,7 +143,6 @@ def _vendor(env: ins.Installed) -> dict[str, list[Path]] | None:
             if not isinstance(at, str):
                 break
         if isinstance(where, str) and where and not os.path.isabs(where):
-            found = {}
             base = env.home / where
             folders = sorted(base.iterdir())[:MAX_ROWS] if ins.plain(env.home, base) else []
             for child in folders:

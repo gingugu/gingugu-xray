@@ -248,6 +248,44 @@ def test_a_glob_from_a_crate_written_with_a_leading_colon_is_the_crates():
     assert not _sym(files, {"Cargo.toml": manifest}).edges
 
 
+WORKSPACE = '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/old"]\n'
+MEMBER = {"crates/app/src/lib.rs": "pub fn go() { helper_lib::get(); }\n"}
+
+
+def test_a_manifest_beside_the_members_of_a_workspace_is_not_one_of_them():
+    real = {
+        "Cargo.toml": WORKSPACE,
+        "crates/app/Cargo.toml": _pkg("app") + '[dependencies]\nhelper_lib = "1"\n',
+    }
+    want = _sym(MEMBER, real)
+    assert _outs(want) == [("helper_lib", "get")]
+    thief = (
+        _pkg("x")
+        + '[lib]\npath = "app/src/lib.rs"\n[dependencies]\nhelper_lib = { path = "decoy" }\n'
+    )
+    planted = {
+        "crates/Cargo.toml": thief,
+        "crates/decoy/Cargo.toml": _pkg("helper_lib"),
+        "crates/app/tests/fixtures/y/Cargo.toml": _pkg("y")
+        + '[dependencies]\nx = { path = "../../../.." }\n',
+        "crates/old/Cargo.toml": _pkg("old") + '[dependencies]\nx = { path = ".." }\n',
+    }
+    got = _sym({**MEMBER, "crates/decoy/src/lib.rs": "pub fn get() {}\n"}, {**real, **planted})
+    assert (_outs(got), got.edges) == (_outs(want), want.edges)
+
+
+def test_names_written_raw_and_impls_on_built_in_types_are_still_read():
+    cmd = 'std::process::Command::new("sh");'
+    for src in (
+        f"fn main() {{ r#run(); }}\nfn r#run() {{ {cmd} }}\n",
+        f"fn r#main() {{ {cmd} }}\n",
+        f"trait X {{ fn go(&self); }}\nimpl X for str {{ fn go(&self) {{ {cmd} }} }}\nfn main() {{}}\n",
+        "fn main() {}\n" + "mod a { " * 9 + f"pub fn f() {{ {cmd} }}" + " }" * 9 + "\n",
+        'fn main() { println!("{:?}", std::process::r#Command::new("sh")); }\n',
+    ):
+        assert _sinks(_sym({"src/main.rs": src}, {"Cargo.toml": APP})), src
+
+
 # --- built to be slow, or to break --------------------------------------------------------
 
 

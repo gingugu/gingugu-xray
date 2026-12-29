@@ -157,12 +157,15 @@ def test_only_the_source_cargo_takes_crates_io_from_is_the_vendor_directory(home
         str(_app(home, ("helper-lib", "1.4.2"), **{**VENDORED, ".cargo/config.toml": decoy}))
     )
     assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
-    bent = "[source.crates-io]\nreplace-with = []\n"
-    shutil.rmtree(home / "checkouts" / "app")
-    out = surface_tool.answer(
-        str(_app(home, ("helper-lib", "1.4.2"), **{".cargo/config.toml": bent}))
+    # crates.io replaced by a source that is no directory read here, or a config too large
+    # to read: what Cargo builds is not the registry copy, so nothing is followed
+    other = (
+        '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nlocal-registry = "reg"\n'
     )
-    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+    for config in (other, USED + "#" * 300_000):
+        shutil.rmtree(home / "checkouts" / "app")
+        app = _app(home, ("helper-lib", "1.4.2"), **{**VENDORED, ".cargo/config.toml": config})
+        assert surface_tool.answer(str(app))["beyond"]["followed"] == {}
 
 
 def test_cargo_config_without_the_extension_is_the_one_cargo_reads(home: Path):

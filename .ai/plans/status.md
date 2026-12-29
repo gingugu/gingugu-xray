@@ -48,7 +48,8 @@ Recently Completed. Note anything blocked, and on what. -->
     of the nearest workspace root by `path`; by the key under `package =`, else by the library's name; never a
     name in `STD` or one the package also takes from elsewhere); `rust_modules._standing` keeps the
     packages Cargo would build (a manifest inside another package's folder only when a standing package or
-    workspace names it); a root file belongs to the outermost of them that names it, inside its own folder,
+    workspace names it: a `path` dependency, or a `members` pattern matched a folder at a time, minus
+    `exclude`); a root file belongs to the nearest of them above it and to no other,
     and a file no manifest names takes the nearest one's dependencies; `r#name` is `name`; manifests (2,000),
     dependency keys, module depth (64), impl rows and macro paths are bounded; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
     is carried as `rust_walk.ABSOLUTE`; `redirect.follow` passes a name through at most `MAX_CHAIN` facades; `rust_symbols._Linker._glob` answers each (file, module, name, hop) once, within 2,000,000 lookups a
@@ -57,7 +58,7 @@ Recently Completed. Note anything blocked, and on what. -->
     one checkout (`rust.real`) adds a name to look for and replaces none; workspace members and `[lib] path`
     reached through a link or a backslash are not read.
   - Measured (resolved / external / unresolved calls): ripgrep 4,384 / 2,313 / 2,606 before the macro and
-    receiver work, 7,349 / 4,067 / 4,777 after; axum 1,710 / 2,654 / 3,507 before, 2,731 / 4,232 / 5,945 after
+    receiver work, 7,351 / 4,069 / 4,777 after; axum 1,710 / 2,654 / 3,507 before, 2,734 / 4,240 / 5,960 after
     (more calls are seen at all: every count rises). No linker failure. Every command and the read, edit and
     bash hooks ran on both.
   - Tests: `test_xray_lang_rust.py`, `test_xray_symbols_rust.py`, `_macros.py`, `_values.py`,
@@ -144,6 +145,7 @@ Recently Completed. Note anything blocked, and on what. -->
 - Terraform: one-line `module` blocks are not parsed; `?ref=` is not compared with the sibling's working tree; Terragrunt `.hcl` and `.tf.json` are outside the adapter; no infrastructure sinks (IAM, public buckets) exist.
 - Installed copies, not covered: a pnpm or yarn-PnP layout (packages are links or archives); a Python distribution without `top_level.txt` or `RECORD`, a `.pth`/namespace-only editable install with no `direct_url.json`, a virtualenv outside the repo root; a compiled extension (`.so`, `.node`, cgo) has no source to read; a Go `go.work`, and a module whose version is in neither the repo's nor the caller's `go.mod`; a Terraform module called from inside another fetched module (nested `modules.json` keys); CommonJS packages whose entry is a conditional `require` (React) resolve few names.
 - Rust, not read: warp filters; clap commands (a derived `Subcommand` variant has no handler to start from: dispatch is a `match`); `App::configure(f)` and a router passed as an argument (no prefix carried); impl-level type parameters (`impl<T: Trait> S<T>`); a macro's turbofish calls, calls on a call's result or on a field inside a macro's arguments, and whatever a macro generates (`axum`'s `get` is made by `top_level_handler_fn!`, so it has no definition); a value typed by inference alone; diesel and sea-orm query builders on the repo's own schema types; an inline `#[cfg(test)] mod` counts as part of its source file.
+- Rust, trust (each only makes a call show as not followed or unresolved, never as followed into other code): a nested `Cargo.lock` or manifest naming a crate can stop that crate being followed; a file full of glob imports can use up the link's glob budget; a leading `::` inside a braced `use ::{…}` list is not carried; `.cargo/config` above the repo, `$CARGO_HOME/config.toml` and `CARGO_SOURCE_*` are not read; `path` dependency chains deeper than 8 are not linked.
 - Rust, across crates: two calls on one line that reach the same sink keep one note; a `Type::new` is taken to return `Type`.
 - Follow a spawned process into the repo that provides the command: `subprocess.run(["some-tool", ...])` is an exec sink today and stops there. Wanted (Mr. Boomtastic, 2026-12-29): resolve the command to the sibling checkout that declares it (`[project.scripts]`) and carry on into its entry point, as `surface_beyond` does for packages.
 

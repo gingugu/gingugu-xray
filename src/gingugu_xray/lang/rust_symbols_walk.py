@@ -113,8 +113,10 @@ class _Walk:
             elif t == "impl_item":
                 segs = segments(self._bare(child.child_by_field_name("type")))
                 body = child.child_by_field_name("body")
-                name = segs[-1] if segs else None
-                if name and body is not None:
+                # `impl T for str`, for a slice, a tuple, `dyn X`: no type of the repo to
+                # hang the methods on, but their bodies are code like any other.
+                name = segs[-1] if segs else f"Impl{child.start_point[0] + 1}"
+                if body is not None:
                     trait = type_path(child.child_by_field_name("trait"), None)
                     if trait:
                         self._keep("impls", [trait, name, list(inline)])
@@ -139,8 +141,9 @@ class _Walk:
             elif t == "mod_item":
                 body = child.child_by_field_name("body")
                 name = txt(child.child_by_field_name("name"))
-                if body is not None and ident(name) and len(inline) < 8:
-                    stack.append(("items", body, [*inline, name], None))
+                if body is not None and ident(name):  # past 8 deep: read as the 8th's own
+                    deeper = [*inline, name] if len(inline) < 8 else inline
+                    stack.append(("items", body, deeper, None))
             elif t in ("const_item", "static_item"):
                 value = child.child_by_field_name("value")
                 if value is not None:
