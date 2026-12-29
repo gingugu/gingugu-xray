@@ -83,9 +83,10 @@ def _reach(r: surface.Reach, notes: dict | None = None) -> dict:
 
 def _beyond(note: dict) -> dict:
     if surface_beyond.hidden():  # that a sink is reached, not where the sibling keeps it
-        return {"call": note["call"], "hops": note["hops"], "hidden": True}
+        return {"call": _safe(note["call"]), "hops": note["hops"], "hidden": True}
     return {
         **note,
+        "call": _safe(note["call"]),
         "repo": _safe(note["repo"]),
         "path": _safe(note["path"]),
         "through": [_safe(r) for r in note["through"]],
@@ -185,7 +186,11 @@ def answer(
     state = host.state_dir()
     sym = hook_common.symbols(repo, state, session_id)
     extra = surface.db_sinks(sym, table_map.read(repo, state).uses) if table_map.enabled() else []
-    beyond = surface_beyond.read(repo, sym, state, session_id) if surface_beyond.enabled() else None
+    beyond = (
+        surface_beyond.read(repo, sym, state, session_id, own=tuple(extra))
+        if surface_beyond.enabled()
+        else None
+    )
     extra = [*extra, *beyond.sinks] if beyond else extra
     notes = beyond.notes if beyond else None
     data = surface.build(sym, extra, skip=is_test)
@@ -215,10 +220,12 @@ def answer(
         },
     }
     if beyond is not None:
-        out["beyond"] = beyond.summary()
-        hide = surface_beyond.hidden()
-        out["beyond"]["followed"] = {
-            k: "(hidden)" if hide else _safe(v) for k, v in out["beyond"]["followed"].items()
+        shown = beyond.summary(hide=surface_beyond.hidden())
+        out["beyond"] = {
+            **shown,
+            "followed": {_safe(k): _safe(v) for k, v in shown["followed"].items()},
+            "not_followed": {_safe(k): n for k, n in shown["not_followed"].items()},
+            "unresolved": {_safe(k): n for k, n in shown["unresolved"].items()},
         }
     done = {"ok": True, **out, "complete": True, "text": render(out, repo.name), "caveat": CAVEAT}
     return link_failed(sym, done)

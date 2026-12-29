@@ -41,6 +41,10 @@ from .. import dep_scan
 from ..symbols import Symbols
 from ..symbols_model import Node
 
+# Per-map scratch for readers (a module map, a parsed manifest): keyed by the reader,
+# cleared by ``surface_beyond.read`` before and after each map.
+memo: dict = {}
+
 
 class Reader(Protocol):
     lang: str  # the adapter's name: "python", "go", "typescript", "terraform"

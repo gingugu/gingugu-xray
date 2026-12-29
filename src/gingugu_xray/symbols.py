@@ -289,5 +289,5 @@ def merge(a: Symbols, b: Symbols) -> Symbols:
         capped=a.capped + [c for c in b.capped if is_valid_path(c[0])],
         failed=tuple(sorted({*a.failed, *b.failed})),
         outs=a.outs + [o for o in b.outs if is_valid_path(o[0])],
-        aliases={**a.aliases, **b.aliases},
+        aliases={**a.aliases, **{k: v for k, v in b.aliases.items() if is_valid_path(k[0])}},
     )

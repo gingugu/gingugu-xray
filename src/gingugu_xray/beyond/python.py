@@ -9,7 +9,7 @@ from ..lang import is_test
 from ..symbols import Symbols
 from ..symbols_model import Node
 from ..symbols_out import RETURN
-from . import Declaring, siblings
+from . import Declaring, memo, siblings
 
 
 def module(path: str) -> str | None:
@@ -50,7 +50,10 @@ class PythonReader(Declaring):
         )
 
     def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
-        modules = {m: p for p in sym.defs if not is_test(p) and (m := module(p))}
+        key = ("python.modules", id(sym))
+        if key not in memo:
+            memo[key] = {m: p for p in sym.defs if not is_test(p) and (m := module(p))}
+        modules = memo[key]
         parts = spec.split(".")
         for cut in range(len(parts) - 1, 0, -1):  # the longest module name first
             path = modules.get(".".join(parts[:cut]))

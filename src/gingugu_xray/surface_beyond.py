@@ -34,11 +34,11 @@ git and the same caches.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import beyond, hook_common, surface, surface_flow
 from .beyond import siblings as sib
+from .beyond.report import ELSEWHERE, Beyond, text  # noqa: F401 - the map's public names
 from .lang import is_test
 from .symbols import Symbols
 from .symbols_model import Entry, Node, Out, Sink
@@ -47,34 +47,8 @@ MAX_DEPTH = 3  # packages deep: this repo's call is 1, what that package calls i
 MAX_CHECKOUTS = 8  # sibling checkouts read for one map
 MAX_PER_CALL = 8  # sinks one call into a package contributes, most dangerous first
 MAX_PACKAGES = 200  # distinct packages looked up among the siblings
-MAX_LISTED = 50  # packages listed per count in the answer; the totals are whole
-SHOWN = 8  # packages named per line of the text
+MAX_LOOSE = 2000  # calls out not resolved kept per definition
 NOT_FOLLOWED, UNRESOLVED = "not_followed", "unresolved"
-
-
-@dataclass
-class Beyond:
-    sinks: list[Sink] = field(default_factory=list)
-    notes: dict[Sink, dict] = field(default_factory=dict)  # the sink -> where it really is
-    followed: dict[str, str] = field(default_factory=dict)  # package -> sibling folder
-    not_followed: dict[str, int] = field(default_factory=dict)  # package not read -> calls
-    unresolved: dict[str, int] = field(default_factory=dict)  # read, name not a definition
-    capped: int = 0  # calls whose sinks were cut to MAX_PER_CALL
-
-    def summary(self) -> dict:
-        def ranked(counts: dict[str, int]) -> dict[str, int]:
-            rows = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
-            return dict(rows[:MAX_LISTED])
-
-        return {
-            "followed": dict(sorted(self.followed.items())),
-            "not_followed": ranked(self.not_followed),
-            "not_followed_calls": sum(self.not_followed.values()),
-            "not_followed_packages": len(self.not_followed),
-            "unresolved": ranked(self.unresolved),
-            "capped": self.capped,
-            "depth": MAX_DEPTH,
-        }
 
 
 def enabled() -> bool:
@@ -101,32 +75,54 @@ class _World:
     def __init__(self, repo: Path, state_dir: Path, session_id: str | None) -> None:
         self.state_dir, self.session_id = state_dir, session_id
         self.siblings = sib.Siblings(repo)
-        self.provider: dict[tuple[str, str], Path | None] = {}  # (language, package) -> checkout
+        # Keyed by the declared name too: what one checkout declares must never decide
+        # which checkout another one's dependency of the same package resolves to.
+        self.provider: dict[tuple[str, str, str], Path | None] = {}
         self.read: dict[Path, _Checkout | None] = {}
+        self.depth_of: dict[Path, int] = {}
         self.building: set[Path] = set()
         self.followed: dict[str, str] = {}
+        self.far: set[str] = set()
+        self.followed_near: set[str] = set()
         self.capped = 0
 
-    def checkout(self, reader, declared: str, package: str, depth: int) -> _Checkout | None:
+    def _find(self, reader, caller: Path, declared: str, package: str) -> Path | None:
+        key = (reader.lang, declared, package)
+        if key not in self.provider:
+            try:
+                direct = getattr(reader, "direct", None)
+                path = direct(caller, package) if direct else None
+                if path is not None:  # a path, not a name: that folder or nothing
+                    found = self.siblings.known(path)
+                    found = found if found and reader.holds(found, package) else None
+                else:
+                    found = self.siblings.provider(reader, declared, package)
+            except Exception:  # noqa: BLE001 - one bad checkout is a package not followed
+                found = None
+            self.provider[key] = found
+        return self.provider[key]
+
+    def _room(self, depth: int) -> bool:
+        """Direct dependencies and deeper ones are capped apart, so what a sibling
+        depends on can never use up the repo's own allowance."""
+        level = [c for c, d in self.depth_of.items() if (d == 1) == (depth == 1)]
+        return len(level) < MAX_CHECKOUTS
+
+    def checkout(self, reader, caller: Path, declared: str, package: str, depth: int):
         """The checkout that is project ``declared`` and holds ``package``, read
         ``depth`` packages from the start; None when there is none, it cannot be
         read, or reading it would loop."""
-        key = (reader.lang, package)
-        if key not in self.provider:
-            known = len(self.provider) < MAX_PACKAGES
-            self.provider[key] = (
-                self.siblings.provider(reader, declared, package) if known else None
-            )
-        child = self.provider[key]
+        child = self._find(reader, caller, declared, package)
         if child is None or child in self.building:
             return None
         got = self.read.get(child)
         if child in self.read and (got is None or got.depth <= depth):
             pass  # read already, at least as deeply as asked
-        elif child not in self.read and len(self.read) >= MAX_CHECKOUTS:
+        elif child not in self.read and not self._room(depth):
             return None
         else:
             self.building.add(child)
+            self.depth_of[child] = min(depth, self.depth_of.get(child, depth))
             try:
                 sym = hook_common.symbols(child, self.state_dir, self.session_id)
                 got = _Checkout(self, child, sym, depth)
@@ -136,7 +132,12 @@ class _World:
                 self.building.discard(child)
             self.read[child] = got
         if got is not None:
-            self.followed[package] = got.name
+            self.followed.setdefault(package, got.name)
+            if depth > 1 and package not in self.followed_near:
+                self.far.add(package)
+            elif depth == 1:
+                self.followed_near.add(package)
+                self.far.discard(package)
         return got
 
 
@@ -144,16 +145,19 @@ class _Checkout:
     """One checkout's graph with the sinks its calls into other packages reach
     folded in: what a definition in it reaches, at whatever depth is left."""
 
-    def __init__(self, world: _World, root: Path, sym: Symbols, depth: int) -> None:
+    def __init__(
+        self, world: _World, root: Path, sym: Symbols, depth: int, own: tuple = ()
+    ) -> None:
         self.world, self.root, self.name, self.sym, self.depth = world, root, root.name, sym, depth
         self.declared = sib.declared(root)
-        own = set(sym.sinks)  # a sink this repo calls itself is never relabelled
+        mine = {*sym.sinks, *own}  # a sink this repo calls itself is never relabelled
         self.extra: list[Sink] = []  # sinks reached through other packages
         self.notes: dict[Sink, dict] = {}
-        self.loose: dict[Node, list[tuple[Out, str]]] = {}  # node -> calls out not resolved
+        self.loose: dict[Node, dict[Out, str]] = {}  # node -> calls out not resolved, once each
+        self.asked: set[str] = set()
         for call in sym.outs:
             if not is_test(call[0]):
-                self._follow(call, own)
+                self._follow(call, mine)
         self.graph = surface_flow.build(sym)
         self.at: dict[Node, list[tuple[str, int]]] = {}
         for path, caller, sink, line in [*sym.sinks, *self.extra]:
@@ -162,31 +166,44 @@ class _Checkout:
         self.useful = surface_flow.can_reach(self.graph, set(self.at))
         self._reach: dict[tuple, tuple | None] = {}
 
-    def _provider(self, reader, package: str) -> _Checkout | None:
+    def _provider(self, reader, package: str):
         """The checkout to follow ``package`` into, or None when it is not followed."""
-        declared = reader.declares(self.declared, package)
-        if declared is None or self.depth >= MAX_DEPTH:
+        self.asked.add(package)
+        if self.depth >= MAX_DEPTH or len(self.asked) > MAX_PACKAGES:
             return None
-        return self.world.checkout(reader, declared, package, self.depth + 1)
+        declared = reader.declares(self.declared, package)
+        if declared is None:
+            return None
+        return self.world.checkout(reader, self.root, declared, package, self.depth + 1)
 
-    def _follow(self, call: Out, own: set[Sink]) -> None:
+    def _note(self, node: Node, rows) -> None:
+        kept = self.loose.setdefault(node, {})
+        for call, why in rows:
+            if len(kept) >= MAX_LOOSE:
+                break
+            kept.setdefault(call, why)
+
+    def _follow(self, call: Out, mine: set[Sink]) -> None:
         path, caller, spec, name, line = call
         reader = beyond.for_path(path)
-        package = reader.package(spec) if reader else None
-        if package is None:
-            return  # no reader for the language, or not a package after all
-        there = self._provider(reader, package)
-        found = there.reach(reader, package, spec, name) if there is not None else None
+        try:
+            package = reader.package(spec) if reader else None
+            if package is None:
+                return  # no reader for the language, or not a package after all
+            there = self._provider(reader, package)
+            found = there.reach(reader, package, spec, name) if there is not None else None
+        except Exception:  # noqa: BLE001 - whatever a sibling holds, this repo's map is built
+            package, there, found = package if reader else None, None, None
+            if package is None:
+                return
         if found is None:
-            why = NOT_FOLLOWED if there is None else UNRESOLVED
-            self.loose.setdefault((path, caller), []).append((call, why))
+            self._note((path, caller), [(call, NOT_FOLLOWED if there is None else UNRESOLVED)])
             return
         reaches, loose = found
-        if loose:  # what the followed function itself could not follow rides along
-            self.loose.setdefault((path, caller), []).extend(loose)
+        self._note((path, caller), loose)  # what the followed function could not follow
         for r in reaches:
             sink = (path, caller, r.sink, line)
-            if sink in self.notes or sink in own:
+            if sink in self.notes or sink in mine:
                 continue
             deeper = there.notes.get((r.path, r.symbol, r.sink, r.line))
             self.extra.append(sink)
@@ -220,56 +237,31 @@ class _Checkout:
                 start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))
                 sinks = self._distinct(surface.reach(start, self.graph, self.at, self.useful))
                 seen = surface_flow.walk(start, self.graph, surface.MAX_VIA)
-                loose = [row for n in seen for row in self.loose.get(n, ())]
-                self._reach[key] = (sinks, loose)
+                loose = [row for n in seen for row in self.loose.get(n, {}).items()]
+                self._reach[key] = (sinks, loose[:MAX_LOOSE])
         return self._reach[key]
 
 
-def read(repo: Path, sym: Symbols, state_dir: Path, session_id: str | None = None) -> Beyond:
-    """Follow ``sym.outs`` into the sibling checkouts that provide their packages."""
+def read(
+    repo: Path, sym: Symbols, state_dir: Path, session_id: str | None = None, own: tuple = ()
+) -> Beyond:
+    """Follow ``sym.outs`` into the sibling checkouts that provide their packages.
+    ``own`` are sinks of this repo found outside its graph (table uses)."""
+    beyond.memo.clear()
     world = _World(repo, state_dir, session_id)
-    home = _Checkout(world, repo, sym, 0)
+    home = _Checkout(world, repo, sym, 0, tuple(own))
     out = Beyond(home.extra, home.notes, dict(world.followed), capped=world.capped)
-    counted: set[Out] = set()  # a call out of a sibling counts once, however often reached
+    out.depth, out.per_call = MAX_DEPTH, MAX_PER_CALL
+    mine = {package_of(c) for c in sym.outs}  # packages this repo names itself
+    out.far = {p for p in world.far if p not in mine}
     for rows in home.loose.values():
-        for call, why in rows:
+        for call, why in rows.items():
             package = package_of(call)
-            if call in counted or package is None:
+            if package is None:
                 continue
-            counted.add(call)
+            if package not in mine:
+                out.far.add(package)
             tally = out.not_followed if why == NOT_FOLLOWED else out.unresolved
             tally[package] = tally.get(package, 0) + 1
+    beyond.memo.clear()
     return out
-
-
-def _named(counts: dict[str, int], show) -> str:
-    rows = list(counts.items())
-    more = f", +{len(rows) - SHOWN} more" if len(rows) > SHOWN else ""
-    return ", ".join(f"{show(p)} ({n})" for p, n in rows[:SHOWN]) + more
-
-
-def text(summary: dict, show) -> str:
-    """One line for the map's text: what was followed and what was not."""
-    parts = []
-    if summary["followed"]:
-        names = ", ".join(f"{show(p)} (in {show(r)})" for p, r in summary["followed"].items())
-        parts.append(
-            f"Calls into other packages followed into their checkout, "
-            f"up to {summary['depth']} packages deep: {names}."
-        )
-    if summary["not_followed"]:
-        parts.append(
-            f"{summary['not_followed_calls']} calls leave into "
-            f"{summary['not_followed_packages']} packages not read "
-            f"(their sinks are not listed): {_named(summary['not_followed'], show)}."
-        )
-    if summary["unresolved"]:
-        parts.append(
-            "Calls into a package that was read, to a name that is not a definition there "
-            f"(a value, or a re-export not followed): {_named(summary['unresolved'], show)}."
-        )
-    if summary["capped"]:
-        parts.append(
-            f"{summary['capped']} followed calls reach more sinks than the {MAX_PER_CALL} kept."
-        )
-    return " ".join(parts)

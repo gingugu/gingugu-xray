@@ -56,7 +56,10 @@ SUFFIX = "**/"
 MAX_SPEC = 300
 _LOCAL = ("./", "../")
 _SPEC = re.compile(r"[A-Za-z0-9_@.][A-Za-z0-9_.@/+~:?=&%-]*")  # symbols_check._SPEC
-_ITEM = re.compile(r"[A-Za-z_]\w*")
+_ITEM = re.compile(r"[A-Za-z_]\w{0,199}")
+_REF = re.compile(r"ref=[A-Za-z0-9._/+-]{1,200}")
+MAX_MODULE_EDGES = 20_000  # module block -> definition edges for one repo
+MAX_MODULE_OUTS = 20_000  # module sources that leave the repo (surface_link.MAX_OUTS)
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,22 @@ def qual(address: str) -> str:
     return ".".join(p if not p[0].isdigit() else f"_{p}" for p in parts)
 
 
+def clean(source: str) -> str:
+    """A module source with nothing secret left in it. A source can carry a token
+    (``https://user:token@host/...``) or a key (``?sshkey=...``, ``?aws_access_key_secret=``),
+    and the spec is cached and printed to an agent: the user part and every query
+    parameter but a plain ``ref`` are dropped here, before either."""
+    head, _, query = source.partition("?")
+    ref = next((p for p in query.split("&") if _REF.fullmatch(p)), "")
+    scheme, sep, rest = head.rpartition("://")
+    host, slash, tail = rest.partition("/")
+    if sep and "@" in host:
+        rest = host.rpartition("@")[2] + slash + tail  # user[:password]@ goes
+    elif not sep and "@" in rest.partition(":")[0] and not rest.startswith("git@"):
+        rest = "git@" + rest.partition("@")[2]  # scp style: only the git user is no secret
+    return f"{scheme}{sep}{rest}" + (f"?{ref}" if ref else "")
+
+
 def _source_out(d: str, source: str, target: Callable) -> str | None:
     """The spec of a module source that leaves the repo; None for one that stays."""
     if source.startswith(_LOCAL):
@@ -83,7 +102,7 @@ def _source_out(d: str, source: str, target: Callable) -> str | None:
             return None
         spec = posixpath.normpath(posixpath.join(d, source))  # from the repo root: ../x/y
     else:
-        spec = source
+        spec = clean(source)
     ok = "$" not in spec and len(spec) <= MAX_SPEC and _SPEC.fullmatch(spec)
     return spec if ok else None
 
@@ -111,7 +130,7 @@ def build(
                 defs.setdefault(q, ("function", line, line))
                 blocks.setdefault((rel, q), (d, line, f"module.{name}"))
                 spec = _source_out(d, source, target)
-                if spec is not None:
+                if spec is not None and len(sym.outs) < MAX_MODULE_OUTS:
                     item = name if _ITEM.fullmatch(name) else ""
                     sym.outs.append((rel, q, spec, item, line))
                     leaves.add((rel, q))
@@ -133,6 +152,8 @@ def build(
     for (rel, q), there in local.items():
         for f in dirs[there]:
             for q2 in sym.defs.get(f, ()):
+                if len(sym.edges) >= MAX_MODULE_EDGES:  # a file of blocks all naming one folder
+                    break
                 sym.edges[(rel, q, f, q2)] = 1
     deploying = _deploying(dirs, local, lambdas, leaves)
     for node, (d, line, address) in sorted(blocks.items()):

@@ -142,7 +142,7 @@ class Collector:
             if form == "i":
                 span = next(s for s in spans[scope] if (s[0], s[1]) == (start, end))
                 nodes, direct = tuple(sorted(span[2])), tuple(sorted(set(span[3])))
-                e = Entry(rel, label, kind, line, scope, nodes, direct, True, method, route)
+                e = Entry(rel, label, kind, line, scope, nodes, direct, True, method, route, end)
             else:
                 if form == "d":
                     node = (rel, x) if x in self.defs.get(rel, {}) else None
