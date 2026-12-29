@@ -15,32 +15,45 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## Recently Completed
 
-- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased).** A fourth code language, covered by every map
-  Go is covered by. `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range), `rust_cargo.py`
-  (package, `[lib]`, `[[bin]]`, layout roots, declared deps), `rust_modules.py` (each file's crate and module
-  path; `resolve` names what a path reaches), `rust_walk.py` (`mod`, inline modules, flattened `use`),
-  `rust_symbols_walk.py` + `rust_symbols.py` (defs as `Type.method` / `inner.Type.method`; path calls, `use`
-  binds, globs, re-exports 4 deep, `self`, typed receivers, impl blocks anywhere in the crate, trait dispatch
-  into `Symbols.virtual`; a path is external only when its head is the standard library or a declared
-  dependency), `rust_surface_walk.py` (entries: `main`, verb attribute macros, axum/actix `.route`; `sql.built`),
-  `rust_valid.py` (cache shape). `surface_catalog` gains Rust sinks, `SQL_METHODS["rust"]` and entry kinds.
-  `dep_cargo.py` + `dep_scan`/`dep_imports`/`dep_map`/`dep_locks`/`dep_reach` (ecosystem `rust`), `env_scan`,
-  `table_scan`, `unused_conventions` (harness and export attributes), `unused_tool`, test-name rules
-  (`lang.is_test`, `hook_common`, `env_hook`, `links.model`), `links` provides and mentions (`rs:` keys),
-  `ledger_runs` (`cargo test`, `cargo nextest run`). `EXTRACTOR_VERSION` 24. Measured: ripgrep 9,303 calls,
-  4,384 resolved; axum 7,871 calls, 1,710 resolved; no linker failure. Not done: calls inside macro arguments,
-  generic and inferred receivers, `.nest`/`web::scope` prefixes, warp, ORM table sinks (sqlx, diesel), struct
-  fields as receivers (`self.field.method()`), Rust in `variants` beyond what is language-neutral.
-  **Cross-repo follow (same branch, merged onto `fix/guard-limits-and-package-reach` @ 3a64691;
-  `EXTRACTOR_VERSION` 25).** The Rust linker hands every call that leaves the crate and is no catalogue sink to
-  `Collector.leave` with the crate and module path (`acme_lib.util`) and the item (`go`, `Client.new`,
-  `Client.send`) apart (`rust_symbols_out.handoff`), and fills `Symbols.aliases`: what a `use` brings into a
-  module (re-exports), a method whose impl block sits in another file, a trait's default method on an
-  implementing type. `beyond/rust.py` (`READER`): identity is the root `Cargo.toml`'s `[package].name` (`-` as
-  `_`), a renamed dependency is matched under its real name, `holds` is the library root, `locate` walks the
-  module path by Cargo's layout then the definition through the aliases. Not handed over: a method on a value
-  made by a function of the other crate (its type is not named), calls inside macro arguments. Not followed:
-  a workspace root with no `[package]`, a `#[path]` module. Tests: `tests/test_xray_surface_beyond_rust.py` (9).
+- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased; stacked on `fix/guard-limits-and-package-reach`).**
+  A fourth code language, covered by every map Go is covered by. `EXTRACTOR_VERSION` 27.
+  - Reading: `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range; `is_test` by Cargo's layout:
+    `tests/` and `benches/` above `src` only), `rust_cargo.py` (package, `[lib]`, `[[bin]]`, layout roots,
+    declared deps), `rust_modules.py` (each file's crate and module path; `resolve`), `rust_walk.py` (`mod`,
+    inline modules, flattened `use` with its visibility, `extern crate`).
+  - Call graph: `rust_symbols_walk.py` + `rust_symbols.py` (defs as `Type.method` / `inner.Type.method`; path
+    calls, `use` binds, globs, re-exports 4 deep, `self`, typed receivers, impl blocks anywhere in the crate,
+    trait dispatch into `Symbols.virtual`), `rust_macro_walk.py` (calls inside a macro's arguments, read from the
+    token tree: `name(`, `a::b::name(`, `value.name(`; a `macro_rules!` body is no code), `rust_shapes_walk.py` +
+    `rust_symbols_recv.py` (a method on a field or on a call's result, typed from struct field declarations and
+    declared results; a `T: Trait` parameter reaches every implementer). A variant or tuple-struct constructor
+    is not a call; a primitive type's function is the standard library.
+  - Surface: `rust_surface_walk.py` (entries: `main`, verb attribute macros, axum/actix `.route`; `sql.built`),
+    `rust_mount_walk.py` (axum `.nest`/`.merge`, actix `web::scope` and `.service`: prefixes within an
+    expression and across functions and files through mount records), `surface_orm_rs.py` (sqlx, diesel,
+    rusqlite, tokio-postgres as `db` sinks with a mode; `sqlx::query!` is the call `sqlx.query`).
+  - Other maps: `dep_cargo.py` + `dep_scan`/`dep_imports`/`dep_map`/`dep_locks`/`dep_reach` (ecosystem `rust`),
+    `env_scan`, `table_scan`, `unused_conventions`, `unused_tool`, test-name rules, `links` provides and
+    mentions (`rs:` keys), `ledger_runs` (`cargo test`, `cargo nextest run`).
+  - Beyond the crate: the linker hands every call that leaves the crate (a path headed by a crate name, never
+    the prelude or the standard library) to `Collector.leave` as crate-and-module path plus item
+    (`rust_symbols_out.handoff`): `go`, `Client.send`, `make.return.send`, `Holder.inner.send`,
+    `make.return.engine.run`; one too long to name goes as `?` and is counted. It writes `Symbols.aliases`:
+    what a `pub use` shows (a `pub use m::*` each definition of `m`; a private or `pub(crate)` `use` nothing),
+    a method whose impl is in another file or comes from a trait, a field's type, what a function returns,
+    the file each module lives in (`a.b.mod`), and what it only passes on from another crate
+    (`extern.other.f`, for `pub use other::f` and `pub extern crate other as o`). `beyond/rust.py`: identity is
+    the package name of the root `Cargo.toml` and of each workspace member (`-` as `_`; a name two members
+    share is nobody's), a renamed dependency is matched under its real name, `locate` reads the module files
+    and definitions from the aliases, `redirect` names what a facade passes on and `surface_beyond._redirected`
+    follows on from that checkout by what it declares.
+  - Measured (resolved / external / unresolved calls): ripgrep 4,384 / 2,313 / 2,606 before the macro and
+    receiver work, 7,349 / 4,068 / 4,776 after; axum 1,710 / 2,654 / 3,507 before, 2,731 / 4,255 / 5,947 after
+    (more calls are seen at all: every count rises). No linker failure. Every command and the read, edit and
+    bash hooks ran on both.
+  - Tests: `test_xray_lang_rust.py`, `test_xray_symbols_rust.py`, `_macros.py`, `_values.py`,
+    `test_xray_surface_rust.py`, `_mounts.py`, `test_xray_surface_beyond_rust.py`, `_values.py`, `_reach.py`,
+    `test_xray_deps_rust.py`, `test_xray_rust_maps.py`.
 
 - **The surface map follows calls out of the repo, in every language (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
   One contract, `beyond/`: a `Reader` per language (`package`, `declares`, `identity`, `same`, `holds`, `locate`,
@@ -96,7 +109,8 @@ Recently Completed. Note anything blocked, and on what. -->
 - `beyond`, not followed and not counted: Go `pkg.Var.M()`, a field or interface of another module's type, a chain more than one method past its root, an unaliased import whose package name differs from its last path segment; TS/JS chains (`a.b.c()`), `export * as ns`, import-then-re-export without a source, `exports.x =`, anonymous default exports, wildcard `exports` keys, packages inside a monorepo sibling; calls past `MAX_OUTS`.
 - `beyond`, counted but not followed: a function with no declared return type (Python, TS, Go) hides the methods called on its result; an installed package with no sibling checkout; Go `replace`, `go.work`, `vendor/`, a `go.mod` below the checkout root; Terraform registry sources, a relative source two levels above the repo, `handler = var.handler` in a reusable module; non-Python, non-Node Lambda runtimes (listed as entries with no start).
 - Terraform: one-line `module` blocks are not parsed; `?ref=` is not compared with the sibling's working tree; Terragrunt `.hcl` and `.tf.json` are outside the adapter; no infrastructure sinks (IAM, public buckets) exist.
-- Rust: reader in progress on `feature/rust-reader`, stacked on this branch, with its own `beyond` reader.
+- Rust, not read: warp filters; clap commands (a derived `Subcommand` variant has no handler to start from: dispatch is a `match`); `App::configure(f)` and a router passed as an argument (no prefix carried); impl-level type parameters (`impl<T: Trait> S<T>`); a macro's turbofish calls, calls on a call's result or on a field inside a macro's arguments, and whatever a macro generates (`axum`'s `get` is made by `top_level_handler_fn!`, so it has no definition); a value typed by inference alone; diesel and sea-orm query builders on the repo's own schema types; an inline `#[cfg(test)] mod` counts as part of its source file.
+- Rust, across crates: two calls on one line that reach the same sink keep one note; a `Type::new` is taken to return `Type`.
 - Follow a spawned process into the repo that provides the command: `subprocess.run(["some-tool", ...])` is an exec sink today and stops there. Wanted (Mr. Boomtastic, 2026-12-29): resolve the command to the sibling checkout that declares it (`[project.scripts]`) and carry on into its entry point, as `surface_beyond` does for packages.
 
 - The parse cache header is keyed on the host's version (`host.version()`); it should key on this package's own version.

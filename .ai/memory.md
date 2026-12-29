@@ -6,7 +6,7 @@ and current; update it whenever any of those change. -->
 
 ## Module Map
 
-Package `gingugu_xray` (`src/gingugu_xray/`, 226 modules, each under 300 lines). Tests in `tests/` (161 test modules, about 2,230 tests) need no gingugu.
+Package `gingugu_xray` (`src/gingugu_xray/`, 243 modules, each under 300 lines). Tests in `tests/` (173 test modules, about 2,230 tests) need no gingugu.
 
 | Area | Modules | What it holds |
 |---|---|---|
@@ -16,7 +16,7 @@ Package `gingugu_xray` (`src/gingugu_xray/`, 226 modules, each under 300 lines).
 | Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `rust.py` and `rust_*` (tree-sitter; `rust_cargo.py` reads `Cargo.toml`, `rust_modules.py` places each file in its crate's module tree), `terraform*.py` (own scanner) |
 | Graph math | `rank.py`, `hotspots.py`, `history.py` | Directed rank, blast, churn, co-change, blind spots |
 | Symbols | `symbols*.py` | Definitions, calls and call resolution (the symbol graph), value use, dispatch |
-| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them. `surface_beyond.py` follows a call out of the repo into the sibling checkout that provides the package, up to 3 deep, and counts what it could not follow at every level; `beyond/` holds one reader per language (Python, Go, TS/JS, Terraform) and the provider rule (`siblings.py`); linkers hand calls over through `Collector.leave` (`Symbols.outs`) and write `Symbols.aliases` |
+| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them. `surface_beyond.py` follows a call out of the repo into the sibling checkout that provides the package, up to 3 deep, and counts what it could not follow at every level; `beyond/` holds one reader per language (Python, Go, Rust, TS/JS, Terraform) and the provider rule (`siblings.py`); linkers hand calls over through `Collector.leave` (`Symbols.outs`) and write `Symbols.aliases` |
 | Fact maps | `env_*.py`, `table_*.py`, `dep_*.py`, `docs_*.py`, `file_facts.py` | Env vars, DB tables, third-party packages, doc citations |
 | Cross-repo | `links/`, `variants*.py`, `repo_id.py` | What sibling checkouts depend on, near-copies and their drift |
 | Change over time | `drift*.py`, `brief.py` | Structure across a revision range, the brief for a change |

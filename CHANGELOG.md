@@ -10,22 +10,28 @@ All notable changes to this project are documented here. The format follows
 
 - **Rust.** X-ray reads Rust: `.rs` files through tree-sitter, placed in their
   crate's module tree from `Cargo.toml`. Every map that covers Go covers Rust:
-  - the import graph (`mod`, `use`, other crates of the repo by import name);
-  - the call graph (paths, `use` aliases, globs and re-exports, `self`, typed
-    receivers, a trait call linked to every implementer);
-  - `surface`: command execution, dynamic loading, deserialisation, file writes
-    and outbound network as sinks; `fn main`, actix-web and rocket route
-    attributes, and axum and actix `.route` method routers as entry points; a
-    query handed a `format!` string as `sql.built`;
+  - the import graph (`mod`, `use`, `extern crate`, other crates of the repo);
+  - the call graph: paths, `use` aliases, globs and re-exports, `self`, typed
+    receivers, a method on a field or on a call's result, a trait call (also
+    through a `T: Trait` parameter) linked to every implementer, and the calls
+    inside a macro's arguments (`println!`, `assert_eq!`, `vec!`, `format!`,
+    `select!`);
+  - `surface`: command execution, dynamic loading, deserialisation, file writes,
+    outbound network and database clients (sqlx, diesel, rusqlite,
+    tokio-postgres) as sinks; `fn main`, actix-web and rocket route attributes,
+    and axum and actix `.route` method routers as entry points, under the
+    prefixes they are nested in (`.nest`, `.merge`, `web::scope`); a query
+    handed a `format!` string as `sql.built`;
   - `deps` (`Cargo.toml`, `Cargo.lock`), `env` (`env::var`, `env!`), `tables`,
     `unused`, `routes`, `links`, and `cargo test` runs in the test ledger;
   - the cross-repo follow: a call into a sibling crate your `Cargo.toml` declares
-    (also under a `package = ` rename) is followed into that checkout, through
-    `pub use` re-exports, methods on its structs and impl blocks in other files.
-  Limits: a call inside a macro's arguments is not seen; a generic's method and
-  an inferred type stay unresolved; a router nested under a prefix (`.nest`,
-  `web::scope`) is listed without it; warp filters are not read; a sibling that
-  is a workspace with no `[package]` at its root is not followed.
+    (also under a `package = ` rename, also a member of a workspace checkout) is
+    followed into that checkout, through `pub use` re-exports, methods on its
+    structs, their fields and what its functions return, and on through a
+    facade crate's `pub use other::f`.
+  Limits: warp filters and clap commands are not read; a value typed by
+  inference alone, an impl-level generic and whatever a macro generates stay
+  unresolved; inside a macro's arguments only plain calls are recovered.
 - **The surface map follows a call out of the repo, in every language X-ray
   reads.** A handler that hands its work to another package used to look like
   a handler that reaches nothing. `surface` now follows the call into the
@@ -45,11 +51,15 @@ All notable changes to this project are documented here. The format follows
     `export *`), a `main` that points at build output with the source under
     `src/`, `new Client()` then a method, inherited methods, and methods on
     what a package function returns.
+  - **Rust**: `crate::path::f()`, `pub use` re-exports, methods on a struct of
+    the crate, on its fields and on what its functions return, workspace
+    member crates, and a facade crate's re-exports followed on.
   - **Terraform**: a `module` block whose source is another checkout (a git
     source, with its `//subdir`, or a relative path) reaches what that module
     deploys there.
   - **Who is followed**: your manifest declares the dependency (`pyproject.toml`,
-    `go.mod`, `package.json`; for Terraform the source is the declaration),
+    `go.mod`, `package.json`, `Cargo.toml`; for Terraform the source is the
+    declaration),
     exactly one sibling checkout says it is that project, and it holds the
     package. A folder that merely contains the package, or two checkouts
     claiming one project, are not followed.

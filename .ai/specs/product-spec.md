@@ -11,7 +11,7 @@ Update when a feature ships, gets blocked, or is descoped. -->
 | `history` | Hotspots, and files that change together without importing each other |
 | `blindspots` | Imported source that no test reaches |
 | `unused` | Definitions nothing calls: dead, tests only, or possibly external |
-| `surface` | Entry points (routes, handlers, commands, Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside other packages when a sibling checkout is the declared dependency (Python, Go, TS/JS, Terraform module sources; up to 3 deep); calls it could not follow are counted |
+| `surface` | Entry points (routes, handlers, commands, Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside other packages when a sibling checkout is the declared dependency (Python, Go, Rust, TS/JS, Terraform module sources; up to 3 deep); calls it could not follow are counted |
 | `routes` | HTTP routes and the clients that call them |
 | `tables` | Database tables and the code that uses, defines or drops them |
 | `env` | Environment variables: where each is read and where it is set |
