@@ -12,8 +12,8 @@ records against the crate's module tree later. Lines are 1-based.
 - call: ``[caller, form, x, y, line]``. Form "n" is ``x()``; "p" a path call
   ``a::b::y()`` with ``x`` the dotted path in front (``Self`` already replaced by the
   impl's type); "a" is ``x.y()`` on a bare name; "s" is ``self.y()`` with ``x`` the
-  impl's type. A call on anything else is only counted in ``other``; a call inside
-  a macro's arguments is not seen at all.
+  impl's type. A call on anything else is only counted in ``other``. A call inside
+  a macro's arguments is read from its token tree (``rust_macro_walk``).
 - type: ``[scope, var, form, x, y]``. Form "t": ``var`` holds a ``x`` (a dotted type
   path); "c": the result of calling ``x::y()`` (``x`` empty for a bare ``y()``); "?":
   declared, type not modelled - it shadows and stays unresolved.
@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from ..symbols_shape import is_qual
 from ..symbols_walk import MODULE
+from . import rust_macro_walk
 from . import rust_surface_walk as surface
 from .rust_walk import ident, segments, txt
 
@@ -138,6 +139,8 @@ class _Walk:
                 value = child.child_by_field_name("value")
                 if value is not None:
                     stack.append(("body", value, MODULE, owner))
+            elif t == "macro_invocation":  # lazy_static! { .. }: code at module level
+                stack.append(("body", child, MODULE, owner))
 
     @staticmethod
     def _bare(node):
@@ -237,6 +240,12 @@ class _Walk:
                     self._keep("entries", entry)
                 if (flag := surface.sql(node, scope, self.built.get(scope, set()))) is not None:
                     self._keep("sql", flag)
+            elif t == "macro_invocation":  # a token tree: its calls are read apart
+                for rec in rust_macro_walk.calls(node, scope, owner):
+                    self._keep("calls", rec) if valid_call(rec) else None
+                continue
+            elif t == "macro_definition":
+                continue  # a template: nothing in it runs here
             elif t == "let_declaration":
                 pattern, value = node.child_by_field_name("pattern"), node.child_by_field_name(
                     "value"
