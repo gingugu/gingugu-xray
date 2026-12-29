@@ -11,7 +11,7 @@ Update when a feature ships, gets blocked, or is descoped. -->
 | `history` | Hotspots, and files that change together without importing each other |
 | `blindspots` | Imported source that no test reaches |
 | `unused` | Definitions nothing calls: dead, tests only, or possibly external |
-| `surface` | Entry points and the sinks they may reach, including sinks inside other Python packages when a sibling checkout is the declared dependency (up to 3 packages deep); calls it could not follow are counted |
+| `surface` | Entry points (routes, handlers, commands, Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside other packages when a sibling checkout is the declared dependency (Python, Go, TS/JS, Terraform module sources; up to 3 deep); calls it could not follow are counted |
 | `routes` | HTTP routes and the clients that call them |
 | `tables` | Database tables and the code that uses, defines or drops them |
 | `env` | Environment variables: where each is read and where it is set |
@@ -33,4 +33,4 @@ With gingugu the same answers, except `score`, are `code_xray` actions. `code_xr
 ## Blocked or Descoped
 
 - **Standalone has no scar tissue, no snapshots, no MCP tool and no hooks.** Each needs a brain; install gingugu for them. `score` is empty standalone too, since only the hooks record predictions and test runs.
-- **Installed packages are not read into.** A call that lands in a dependency is an external call. `surface` follows it only into a sibling checkout that is that declared dependency (Python); otherwise reach stops there and the call is counted as not followed.
+- **Installed packages are not read into.** A call that lands in a dependency is an external call. `surface` follows it only into a sibling checkout that is that declared dependency (every language); otherwise reach stops there and the call is counted as not followed.

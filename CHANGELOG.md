@@ -8,25 +8,46 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- **The surface map follows a call out of the repo.** A handler that hands its
-  work to another package used to look like a handler that reaches nothing.
-  `surface` now follows a call into another Python package into the sibling
-  checkout that provides it, and on into the packages that one calls, up to
-  three packages deep. A sink reached there is listed against the call site in
-  your repo and marked `beyond`, with the package function called, the checkout
-  the sink is in, its file and line, and the checkouts the path went through.
-  - A sibling is followed only when your `pyproject.toml` declares the
-    dependency, the sibling's `pyproject.toml` names that project, it holds the
-    package, and it is the only sibling that does. A folder that merely
-    contains the package, or two checkouts claiming one project, are not
-    followed.
-  - What was not followed is counted at every level: `beyond.not_followed`
-    (calls into packages that were not read) and `beyond.unresolved` (calls
-    into a package that was read, to a name that is not a definition there,
-    such as a re-export). "No sink listed" is never "no sink reached".
-  - Limits: Python only; an installed package with no sibling checkout is not
-    read; at most 8 checkouts a map and 8 distinct sinks a call.
-  - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo.
+- **The surface map follows a call out of the repo, in every language X-ray
+  reads.** A handler that hands its work to another package used to look like
+  a handler that reaches nothing. `surface` now follows the call into the
+  sibling checkout that provides the package, and on into the packages that
+  one calls, up to three deep. A sink reached there is listed against the call
+  site in your repo and marked `beyond`, with the call, the checkout the sink
+  is in, its file and line, and the checkouts the path went through.
+  - **Python**: `pkg.mod.fn()`, names a package re-exports from `__init__.py`,
+    inherited methods and constructors, and methods on an object that came
+    from the package (`c = Client(); c.send()`, a typed parameter,
+    `c = make(); c.send()`, `make().send()`).
+  - **Go**: `pkg.Do()`, methods on a value of another module's type (a
+    parameter, local, package variable, struct field, or a function's declared
+    result), and methods on what another module's constructor returns.
+  - **TypeScript and JavaScript**: named, default, namespace and `require`
+    imports, scoped packages and subpaths, barrel files (`export { x } from`,
+    `export *`), a `main` that points at build output with the source under
+    `src/`, `new Client()` then a method, inherited methods, and methods on
+    what a package function returns.
+  - **Terraform**: a `module` block whose source is another checkout (a git
+    source, with its `//subdir`, or a relative path) reaches what that module
+    deploys there.
+  - **Who is followed**: your manifest declares the dependency (`pyproject.toml`,
+    `go.mod`, `package.json`; for Terraform the source is the declaration),
+    exactly one sibling checkout says it is that project, and it holds the
+    package. A folder that merely contains the package, or two checkouts
+    claiming one project, are not followed.
+  - **What was not followed is counted, at every level**: `beyond.not_followed`
+    (calls into packages that were not read) and `beyond.unresolved` (calls into
+    a package that was read, to a name that is not a definition there). "No
+    sink listed" is never "no sink reached".
+  - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo; `=names` follows
+    but keeps each sibling's folder, file and line out of the answer.
+  - Limits: an installed package with no sibling checkout is not read; at most
+    8 checkouts a map and 8 distinct sinks a call; a function with no declared
+    return type hides the methods called on its result (counted unresolved).
+- **Terraform is in the surface map.** A Lambda function Terraform deploys is
+  an entry point at its block, starting at the Python or Node handler it names;
+  a `module` block reaches what the directory it sources deploys. A handler
+  listed this way is not also listed by its `(event, context)` signature.
 
 ### Security
 

@@ -29,7 +29,8 @@ MAX_REACH = 20  # per entry in the answer; the total is always whole
 SHOWN = 3  # per entry in the text
 MAX_CHARS = 8800
 CAVEAT = (
-    "Static call graph (Python, TS/JS, Go), a lower bound: a handler reached through "
+    "Static call graph (Python, TS/JS, Go; Terraform adds the Lambdas and modules it "
+    "deploys as entries), a lower bound: a handler reached through "
     "an untyped value, an interface or a callback can have more reach than listed, and "
     "an entry registered in a form the catalogue does not know is not listed. A listed "
     "path exists in the code; whether outside input flows along it is not checked. "
@@ -49,7 +50,8 @@ CAVEAT = (
     "necessarily this one. An interface from outside the repo (a library's, like an ORM "
     "engine) is not followed yet. Test files are left out. A sink marked 'beyond' is "
     "reached inside another package, read from the sibling checkout that provides it "
-    "(Python; up to 3 packages deep; only a dependency the calling checkout declares, "
+    "(Python, Go, TS/JS, Terraform module sources; up to 3 packages deep; only a "
+    "dependency the calling checkout declares, "
     "and only when exactly one sibling checkout is that project): the path and line "
     "shown are where this repo calls out, the note says where the sink is and which "
     "checkouts the path goes through. 'not_followed' counts calls into packages that "

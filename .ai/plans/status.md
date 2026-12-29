@@ -15,23 +15,34 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## Recently Completed
 
-- **The surface map follows calls into other packages (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
-  The Python linker keeps calls into another package that are not catalogue sinks (`Symbols.outs`: path, caller,
-  dotted target, line; not the standard library, not a builtin, not a `__` name; at most `MAX_OUTS` 20,000 a
-  language; `EXTRACTOR_VERSION` 23). `surface_siblings` decides the provider: the calling checkout declares the
-  dependency in its `pyproject.toml`, exactly one sibling (a checkout directly inside a `repo_id.roots` folder or
-  one of its group folders, plain folder name, at most 400 read) names that project in its own and holds the
-  package. `surface_beyond.read` builds each checkout once (`_World`, at most `MAX_CHECKOUTS` 8), resolves
-  `pkg.mod.fn` to a definition (a class to its own `__init__`), and folds what it reaches (one reach a sink name,
-  at most `MAX_PER_CALL` 8) into the caller as sinks of the call site, recursively to `MAX_DEPTH` 3 with a cycle
-  guard. Each sink carries a `beyond` note: call, the checkout and file and line the sink is in, hops, and the
-  checkouts gone through. A sink the repo calls itself on that line is never relabelled. Calls not followed are
-  counted at every level: `beyond.not_followed` (package not read) and `beyond.unresolved` (read, name not a
-  definition). `surface_tool.answer` merges it all, unreached sinks keep their note, one line of text.
-  `MEMORY_XRAY_BEYOND` (`0`, `off`, `false`) switches it off. The hooks' surface notes are unchanged. Measured on
-  gingugu: `code_xray` went from 2 sinks to 62, with `subprocess.run` reached through `gingugu_xray`; 161 calls
-  into 14 packages are named as not read, including ones `gingugu_xray` itself makes. Tests:
-  `tests/test_xray_surface_beyond.py` (19).
+- **The surface map follows calls out of the repo, in every language (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
+  One contract, `beyond/`: a `Reader` per language (`package`, `declares`, `identity`, `same`, `holds`, `locate`,
+  `shown`; `Declaring` answers the first two through `dep_scan`), `beyond/siblings.py` (the provider rule: the
+  caller declares the dependency, exactly one sibling checkout says it is that project and holds the package,
+  plain folder name, at most 400 looked at), and `surface_beyond.py`, which knows no language: `_World` reads
+  each checkout once (`MAX_CHECKOUTS` 8), `_Checkout` folds what a call reaches there (one reach a sink name,
+  `MAX_PER_CALL` 8) into the caller as sinks of the call site, recursively to `MAX_DEPTH` 3 with a cycle guard,
+  and counts what it could not follow at every level (`not_followed`, `unresolved`). Each linker hands calls out
+  through `Collector.leave(rel, rec, spec, name)` into `Symbols.outs` (`(path, caller, spec, name, line)`) and
+  writes `Symbols.aliases` (re-exports, inherited methods, `<fn>.return` -> the class it returns) so the
+  providing checkout can resolve its own public names from the cached graph. `EXTRACTOR_VERSION` 25.
+  - Python (`beyond/python.py`, `symbols_out.py`, `symbols_alias.py`): dotted names, re-exports, inherited
+    methods and constructors, methods on a value from the package (constructed, annotated, made by a typed
+    factory, chained).
+  - Go (`beyond/go.py`, `lang/go_symbols_out.py`): `pkg.Do()`, methods on values of another module's type,
+    `New.return.Do`.
+  - TS/JS (`beyond/typescript.py`, `lang/ts_leave.py`): every import form, subpaths, barrels, `main` in build
+    output mapped back to `src/`, class methods, inherited methods, `make.return.send`.
+  - Terraform (`beyond/terraform.py`, `lang/terraform_surface.py`): Terraform joins the surface map (a Lambda
+    block is a `lambda` entry starting at its Python or Node handler, a module block an `iac` entry reaching
+    what its directory deploys; the Terraform parse keeps line numbers; `LangResult.deferred` is settled in
+    `extract` once every language has linked), and a module source that leaves the repo is an out-call followed
+    into the one sibling that is that repo (git origin or folder; `identity` may give several names).
+  - `surface_tool.answer` merges it all, unreached sinks keep their note, one line of text.
+    `MEMORY_XRAY_BEYOND`: `0`/`off`/`false` off, `names` follows but hides each sibling's folder, file and line.
+  - Measured on gingugu: `code_xray` went from 2 sinks to 62 (`subprocess.run` through `gingugu_xray`); 299
+    calls into 20 packages are named as not read, Python and TypeScript both. Tests: `test_xray_surface_beyond.py`
+    (22), `_go.py` (15), `_ts.py` (18), `_tf.py` (10), `test_xray_surface_tf.py` (6).
 - **A redirected working tree is refused (2026-12-29, same branch).** `safe_git.env` raises when the checkout's
   own config sets `core.worktree` and the working tree git then names is not the folder holding the `.git`
   above the call, or there is no `.git` above it and `GIT_DIR` is not set (a bare-layout folder); a submodule's
@@ -55,7 +66,10 @@ Recently Completed. Note anything blocked, and on what. -->
 ## Backlog
 
 - `safe_git`: a checkout that sets `filter.<name>.process` over a user filter defined with `clean`/`smudge` only gets that filter skipped, so the file can read as modified. Not fixable through git config (no key can be unset from outside, and an empty `process` switches the whole filter off, measured 2026-12-29); it would take a filter-protocol shim that runs the user's own command.
-- `surface_beyond`: Python only; a name a package re-exports from another module, and a class that only inherits its `__init__`, are counted unresolved; an installed package with no sibling checkout is not read; a project whose import name differs from its distribution name, or with no `pyproject.toml`, is never a provider; calls past `MAX_OUTS` are neither followed nor counted.
+- `beyond`, not followed and not counted: Go `pkg.Var.M()`, a field or interface of another module's type, a chain more than one method past its root, an unaliased import whose package name differs from its last path segment; TS/JS chains (`a.b.c()`), `export * as ns`, import-then-re-export without a source, `exports.x =`, anonymous default exports, wildcard `exports` keys, packages inside a monorepo sibling; calls past `MAX_OUTS`.
+- `beyond`, counted but not followed: a function with no declared return type (Python, TS, Go) hides the methods called on its result; an installed package with no sibling checkout; Go `replace`, `go.work`, `vendor/`, a `go.mod` below the checkout root; Terraform registry sources, a relative source two levels above the repo, `handler = var.handler` in a reusable module; non-Python, non-Node Lambda runtimes (listed as entries with no start).
+- Terraform: one-line `module` blocks are not parsed; `?ref=` is not compared with the sibling's working tree; Terragrunt `.hcl` and `.tf.json` are outside the adapter; no infrastructure sinks (IAM, public buckets) exist.
+- Rust: reader in progress on `feature/rust-reader`, stacked on this branch, with its own `beyond` reader.
 - Follow a spawned process into the repo that provides the command: `subprocess.run(["some-tool", ...])` is an exec sink today and stops there. Wanted (Mr. Boomtastic, 2026-12-29): resolve the command to the sibling checkout that declares it (`[project.scripts]`) and carry on into its entry point, as `surface_beyond` does for packages.
 
 - The parse cache header is keyed on the host's version (`host.version()`); it should key on this package's own version.

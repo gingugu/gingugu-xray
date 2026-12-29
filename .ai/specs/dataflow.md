@@ -17,7 +17,7 @@ where it is stored and read back. Update when that path changes. -->
 2. The adapter for each file's language parses it into JSON-safe records; `parse_cache` reuses records for bytes it has seen.
 3. `extract` resolves imports into edges and marks tests and entry points; `rank` scores what the code leans on.
 4. `symbols` and the language linkers resolve calls into a call graph, following callbacks, stored values, typed chains and interface dispatch where the target is knowable.
-5. For `surface`, calls that leave the repo (`Symbols.outs`) are followed: `surface_siblings` picks the sibling checkout that is the declared dependency, its symbol graph is built through the same guarded git and caches, and the sinks reached there (and through the packages it calls, three deep) are merged in as sinks of the call site before the map is built.
+5. For `surface`, calls that leave the repo (`Symbols.outs`, written by every linker) are followed: the language's `beyond` reader says which package a call names and whether the checkout declares it, `beyond/siblings.py` picks the one sibling checkout that is that project, its symbol graph is built through the same guarded git and caches, and the sinks reached there (and through the packages it calls, three deep) are merged in as sinks of the call site before the map is built.
 6. A map or tool reads those graphs and answers one question. `summary` can cut any answer down to its totals and headline (gingugu's `summary=True`; the command has no such option).
 
 ## Storage and Retrieval
