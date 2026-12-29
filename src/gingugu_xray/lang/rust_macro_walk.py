@@ -26,7 +26,7 @@ template: none of those is a call.
 from __future__ import annotations
 
 from ..surface_orm_rs import MACROS
-from .rust_walk import segments, txt
+from .rust_walk import MAX_SEGMENTS, segments, txt
 
 MAX_DEPTH = 32
 _OPEN = ("(", "[", "{")
@@ -42,8 +42,11 @@ def _path(tokens: list, at: int, owner: str | None) -> list[str] | None:
     segs: list[str] = []
     i = at - 1
     while i >= 1 and tokens[i].type == "::" and tokens[i - 1].type in _HEADS:
-        segs.insert(0, txt(tokens[i - 1]))
+        segs.append(txt(tokens[i - 1]))
         i -= 2
+        if len(segs) > MAX_SEGMENTS:
+            return None
+    segs.reverse()
     if not segs or (i >= 0 and tokens[i].type in ("::", ".", ">")):
         return None  # a turbofish or a path hanging off an expression
     if segs[0] == "Self":

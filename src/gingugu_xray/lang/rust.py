@@ -16,6 +16,8 @@ from ..model import Edge, FileInfo, LangResult
 from . import rust_cargo, rust_modules, rust_symbols, rust_symbols_walk, rust_valid, rust_walk
 from .symbols_guard import contained
 
+MAX_MANIFESTS = 2000  # `Cargo.toml` files read for one repo
+
 _PARSER = None
 
 
@@ -73,12 +75,13 @@ class RustAdapter:
     def link(self, raws: dict[str, dict], manifests: dict[str, bytes]) -> LangResult:
         out = LangResult()
         files = set(raws)
-        packages, shared = [], {}
-        for mpath in sorted(manifests):
+        packages, shared, ordered = [], {}, sorted(files)
+        # the nearest manifests first, should a repo carry more than are read
+        for mpath in sorted(manifests, key=lambda m: (m.count("/"), m))[:MAX_MANIFESTS]:
             ours = rust_cargo.workspace_paths(mpath, manifests[mpath])
             if ours is not None:
                 shared[mpath.rpartition("/")[0]] = ours
-            pkg = rust_cargo.read(mpath, manifests[mpath], files)
+            pkg = rust_cargo.read(mpath, manifests[mpath], files, ordered)
             if pkg is not None:
                 packages.append(pkg)
             elif not rust_cargo.is_workspace(manifests[mpath]):

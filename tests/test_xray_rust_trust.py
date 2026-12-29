@@ -195,6 +195,59 @@ def test_a_file_no_manifest_names_has_its_packages_dependencies():
     ]
 
 
+def test_a_manifest_inside_a_package_that_nothing_names_claims_nothing():
+    files = {
+        "src/main.rs": "mod net;\nfn main() { net::go(); }\n",
+        "src/net.rs": "pub fn go() { helper_lib::get(); }\n",
+    }
+    real = {"Cargo.toml": APP + 'helper_lib = "1"\n'}
+    want = _sym(files, real)
+    assert _outs(want) == [("helper_lib", "get")] and want.edges
+    for lib in ("main.rs", "net.rs"):
+        planted = {"src/Cargo.toml": _pkg("x") + f'[lib]\npath = "{lib}"\n'}
+        got = _sym(files, {**real, **planted})
+        assert (_outs(got), got.edges) == (_outs(want), want.edges), lib
+
+
+def test_a_raw_identifier_is_the_name_it_spells():
+    plain = _sym({"src/main.rs": EXEC}, {"Cargo.toml": APP})
+    raw = 'use std::process::r#Command;\nfn main() { r#Command::new("true"); std::process::r#Command::new("true"); }\n'
+    assert len(_sinks(_sym({"src/main.rs": raw}, {"Cargo.toml": APP}))) >= len(_sinks(plain)) > 0
+
+
+def test_the_packages_own_library_name_does_not_take_a_dependency_of_that_name():
+    manifest = (
+        APP.replace("[dependencies]", '[lib]\nname = "helper_lib"\n[dependencies]')
+        + 'helper_lib = "1"\n'
+    )
+    sym = _sym({"src/lib.rs": "pub fn f() { helper_lib::get(); }\n"}, {"Cargo.toml": manifest})
+    assert _outs(sym) == [("helper_lib", "get")]
+
+
+def test_every_dependency_table_declares_a_crate():
+    for table in (
+        "[target.'cfg(unix)'.build-dependencies]",
+        "[build_dependencies]",
+        "[dev_dependencies]",
+    ):
+        sym = _sym(
+            {"build.rs": "fn main() { helper_lib::get(); }\n"},
+            {"Cargo.toml": APP + f'{table}\nhelper_lib = "1"\n'},
+        )
+        assert _outs(sym) == [("helper_lib", "get")], table
+
+
+def test_a_glob_from_a_crate_written_with_a_leading_colon_is_the_crates():
+    files = {
+        "src/main.rs": "mod helper_lib;\nuse ::helper_lib::*;\nfn main() { get(); }\n",
+        "src/helper_lib.rs": "pub fn get() {}\n",
+    }
+    manifest = (
+        APP.replace("[dependencies]", 'edition = "2021"\n[dependencies]') + 'helper_lib = "1"\n'
+    )
+    assert not _sym(files, {"Cargo.toml": manifest}).edges
+
+
 # --- built to be slow, or to break --------------------------------------------------------
 
 
@@ -206,6 +259,24 @@ def test_a_hundred_glob_imports_link_in_no_time():
         {"Cargo.toml": APP},
     )
     assert time.monotonic() - began < 5
+
+
+def test_manifests_and_modules_built_to_be_slow_are_not():
+    began = time.monotonic()
+    many = APP + "".join(f'k{n} = ""\n' for n in range(60_000))
+    files = {f"p{n}/src/lib.rs": "" for n in range(3000)} | {"src/main.rs": EXEC}
+    manifests = {f"p{n}/Cargo.toml": _pkg(f"p{n}") for n in range(3000)} | {"Cargo.toml": many}
+    assert _sinks(_sym(files, manifests))
+    chain = {f"src/f{n}.rs": f'#[path = "f{n + 1}.rs"]\nmod m;\n' for n in range(3000)}
+    impls = "trait T { fn m(&self); }\n" + "struct S;\nimpl T for S { fn m(&self) {} }\n" * 3000
+    macro = "fn g() { m!(" + "a::" * 20_000 + "f()); }\n"
+    extra = {
+        "src/main.rs": EXEC + "mod f0;\nmod i;\nmod k;\n",
+        "src/i.rs": impls,
+        "src/k.rs": macro,
+    }
+    assert _sinks(_sym({**chain, **extra}, {"Cargo.toml": APP}))
+    assert time.monotonic() - began < 30
 
 
 def test_a_use_list_nested_to_the_hilt_costs_only_its_file():
@@ -326,4 +397,9 @@ def test_a_library_path_or_a_member_cannot_point_out_of_the_checkout(tmp_path: P
     crate = tmp_path / "crate"
     crate.mkdir()
     (crate / "Cargo.toml").write_text(_pkg("crate-x") + '[lib]\npath = "\\\\abs\\\\file.rs"\n')
-    assert beyond_rust.READER._lib(crate, "crate_x") == "src/lib.rs"
+    assert beyond_rust.READER._lib(crate, "crate_x") is None
+    again = tmp_path / "again"
+    (again / "src").mkdir(parents=True)
+    (again / "src/lib.rs").write_text("")
+    (again / "Cargo.toml").write_text(_pkg("solo") + '[workspace]\nmembers = ["./.", "."]\n')
+    assert beyond_rust.READER.holds(again, "solo")

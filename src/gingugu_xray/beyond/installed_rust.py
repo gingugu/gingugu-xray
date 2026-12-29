@@ -5,9 +5,10 @@ Where a crate's source is, found by reading and by running nothing:
 - a ``path`` dependency in the repo's ``Cargo.toml`` (``lib = { path = "../lib" }``):
   that folder, when it is a sibling checkout X-ray may read anyway;
 - the repo's vendor directory (``cargo vendor``), when ``.cargo/config.toml``
-  replaces a source with it, and the folder's own ``Cargo.toml`` names the crate
-  at the locked version with its library there. A ``vendor/`` folder Cargo is
-  not told to use is not what gets built;
+  replaces crates.io with it: the folder in it whose ``Cargo.toml`` names the
+  crate at the locked version, with its library there. A ``vendor/`` folder
+  Cargo is not told to use is not what gets built, and once one is in use the
+  registry is not read at all;
 - Cargo's registry source: ``$CARGO_HOME/registry/src/<index>/<crate>-<version>``
   (``~/.cargo`` when the variable is unset or not absolute), at the one version
   the repo's ``Cargo.lock`` records as coming from a registry. A crate the lock
@@ -28,6 +29,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from ..lang.rust_cargo import _join
 from . import installed as ins
 from . import siblings
 
@@ -115,19 +117,36 @@ def _indexes() -> list[Path]:
     return found[:MAX_INDEXES]
 
 
-def _vendor(home: Path) -> Path | None:
-    """The directory ``.cargo/config.toml`` has Cargo take a source from, in the repo."""
-    for name in ("config.toml", "config"):
-        sources = siblings.toml(home / ".cargo" / name).get("source")
-        if not isinstance(sources, dict):
+def _vendor(env: ins.Installed) -> dict[str, list[Path]] | None:
+    """The crates of the directory ``.cargo/config`` has Cargo take crates.io from, by
+    name; None when it replaces nothing. ``config`` is read before ``config.toml``,
+    as Cargo does, and only the chain that starts at ``crates-io`` counts."""
+    if "rust.vendor" in env.memo:
+        return env.memo["rust.vendor"]
+    found = None
+    for name in ("config", "config.toml"):
+        if not (env.home / ".cargo" / name).is_file():
             continue
-        used = {s.get("replace-with") for s in sources.values() if isinstance(s, dict)}
-        for key, source in sources.items():
-            where = source.get("directory") if isinstance(source, dict) else None
-            if key in used and isinstance(where, str) and where and not os.path.isabs(where):
-                target = home / where
-                return target if ins.plain(home, target) else None
-    return None
+        sources = siblings.toml(env.home / ".cargo" / name).get("source")
+        sources = sources if isinstance(sources, dict) else {}
+        at, where = "crates-io", None
+        for _ in range(MAX_INDEXES):
+            source = sources.get(at)
+            source = source if isinstance(source, dict) else {}
+            where, at = source.get("directory"), source.get("replace-with")
+            if not isinstance(at, str):
+                break
+        if isinstance(where, str) and where and not os.path.isabs(where):
+            found = {}
+            base = env.home / where
+            folders = sorted(base.iterdir())[:MAX_ROWS] if ins.plain(env.home, base) else []
+            for child in folders:
+                crate = _named(child) if ins.plain(env.home, child) else None
+                if crate is not None:
+                    found.setdefault(crate, []).append(child)
+        break
+    env.memo["rust.vendor"] = found
+    return found
 
 
 def _is(folder: Path, want: str, ver: str) -> bool:
@@ -136,8 +155,9 @@ def _is(folder: Path, want: str, ver: str) -> bool:
     if _named(folder) != want or siblings.table(data, "package", "version") != ver:
         return False
     lib = siblings.table(data, "lib", "path")
-    ok = isinstance(lib, str) and lib and "\\" not in lib and not lib.startswith("/")
-    lib = lib if ok and ".." not in lib.split("/") else "src/lib.rs"
+    lib = _join("", lib) if isinstance(lib, str) else "src/lib.rs"
+    if lib is None:  # a library outside the crate's own folder: not one to read
+        return False
     return ins.plain(folder, (folder / lib).parent) and siblings.any_file(folder / lib)
 
 
@@ -155,10 +175,15 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
     [(ver, name)] = held.items()
     if not name or ins.version(ver) == "?":
         return None  # the lock's one row is not from a registry
-    vendor = _vendor(env.home)
-    for child in sorted(vendor.glob(f"{name}*"))[:16] if vendor is not None else ():
-        if ins.plain(env.home, child) and _is(child, want, ver):
-            return ins.Copy(child, f"vendored: {name} {ver}", f"rust:vendor:{want}@{ver}")
+    try:
+        vendor = _vendor(env)
+    except OSError:
+        return None
+    if vendor is not None:  # Cargo builds from there and nowhere else
+        for child in vendor.get(want, ()):
+            if _is(child, want, ver):
+                return ins.Copy(child, f"vendored: {name} {ver}", f"rust:vendor:{want}@{ver}")
+        return None
     for index in _indexes():
         folder = index / f"{name}-{ver}"
         if ins.plain(index, folder) and _is(folder, want, ver):

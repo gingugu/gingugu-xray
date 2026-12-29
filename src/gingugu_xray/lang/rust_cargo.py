@@ -10,6 +10,8 @@ names nothing usable, yields no crate and is reported as malformed.
 
 from __future__ import annotations
 
+import bisect
+import itertools
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
@@ -17,6 +19,14 @@ from pathlib import PurePosixPath
 MAX_NAME = 64
 MAX_TARGETS = 256
 _SIDE_DIRS = ("tests", "benches", "examples")
+# with the spellings Cargo read before the 2024 edition
+_DEP_TABLES = (
+    "dependencies",
+    "dev-dependencies",
+    "build-dependencies",
+    "dev_dependencies",
+    "build_dependencies",
+)
 
 
 @dataclass
@@ -65,9 +75,9 @@ def _table(data: object, key: str) -> dict:
 
 
 def _dep_tables(data: dict) -> list[dict]:
-    tables = [_table(data, k) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
-    for target in _table(data, "target").values():
-        tables += [_table(target, k) for k in ("dependencies", "dev-dependencies")]
+    tables = [_table(data, k) for k in _DEP_TABLES]
+    for target in list(_table(data, "target").values())[:MAX_TARGETS]:
+        tables += [_table(target, k) for k in _DEP_TABLES]
     return tables
 
 
@@ -90,9 +100,9 @@ def _paths(directory: str, tables: list[dict]) -> tuple[dict[str, str], set[str]
     return found, renamed & set(found)
 
 
-def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str]] | None:
+def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str], list[str]] | None:
     """What ``[workspace.dependencies]`` of the manifest ``path`` points at by ``path``,
-    with the renamed keys; None for a manifest that is no workspace root."""
+    the renamed keys, and its ``members`` patterns; None for no workspace root."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -101,7 +111,11 @@ def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str]] |
         return None
     parent = str(PurePosixPath(path).parent)
     table = _table(doc["workspace"], "dependencies")
-    return _paths("" if parent == "." else parent, [table])
+    listed = doc["workspace"].get("members")
+    members = [
+        m for m in (listed if isinstance(listed, list) else [])[:MAX_TARGETS] if isinstance(m, str)
+    ]
+    return (*_paths("" if parent == "." else parent, [table]), members)
 
 
 def _inside(directory: str, rel: str | None) -> str | None:
@@ -112,19 +126,22 @@ def _inside(directory: str, rel: str | None) -> str | None:
 
 
 def _dep_names(data: dict) -> list[str]:
-    names: list[str] = []
+    names: dict[str, None] = {}
     for table in _dep_tables(data):
-        for key, spec in table.items():
+        for key, spec in list(table.items())[:MAX_TARGETS]:
             # `alias = { package = "real-name" }`: the code imports the alias.
             name = crate_name(key)
-            if name and isinstance(spec, (str, dict)) and name not in names:
-                names.append(name)
-    return names[:MAX_TARGETS]
+            if name and isinstance(spec, (str, dict)):
+                names[name] = None
+    return list(names)[:MAX_TARGETS]
 
 
-def read(path: str, data: bytes, files: set[str]) -> Package | None:
+def read(
+    path: str, data: bytes, files: set[str], ordered: list[str] | None = None
+) -> Package | None:
     """The package ``path`` (a ``Cargo.toml``) declares, with the crate roots that
-    exist among ``files``; None for a workspace-only or malformed manifest."""
+    exist among ``files`` (``ordered``: the same, sorted, when the caller has it);
+    None for a workspace-only or malformed manifest."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -155,7 +172,11 @@ def read(path: str, data: bytes, files: set[str]) -> Package | None:
         if isinstance(target, dict) and isinstance(target.get("path"), str):
             wanted.append(_inside(directory, _join(directory, target["path"])))
     prefix = _join(directory, "src/bin") or "src/bin"
-    for rel in sorted(files):
+    ordered = sorted(files) if ordered is None else ordered
+    first = bisect.bisect_left(ordered, directory + "/") if directory else 0
+    for rel in itertools.islice(ordered, first, None):
+        if directory and not rel.startswith(directory + "/"):
+            break  # past the package's own folder
         if rel.startswith(prefix + "/") and rel.endswith(".rs"):
             tail = rel[len(prefix) + 1 :]
             if "/" not in tail or (tail.count("/") == 1 and tail.endswith("/main.rs")):

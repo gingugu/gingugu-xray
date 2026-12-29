@@ -110,13 +110,16 @@ All notable changes to this project are documented here. The format follows
   name is another crate of the repo only as Cargo would link it: the package's
   own library, or the folder a `path` dependency points at (directly or through
   the `[workspace.dependencies]` of its own workspace). A stray `Cargo.toml`
-  named `std`, or named after a registry dependency, answers for nothing; no
-  manifest claims a file in another package's folder; a module named like a
+  named `std`, or named after a registry dependency, answers for nothing; a
+  manifest inside a package's folder counts only when a package that is built
+  names it (a `path` dependency, a workspace member), and none claims a file
+  outside its own folder; a raw identifier (`r#Command`) is the name it spells; a module named like a
   dependency is that crate's only where Rust's own rules say so, and `::name`
   is always the crate. The registry copy is read only
   for a crate `Cargo.lock` records as coming from a registry, never for one the
-  manifest takes from `git` or a `path`; a vendored folder is read only when
-  `.cargo/config.toml` has Cargo use it, at the locked version, with its library; a relative `CARGO_HOME` is ignored. Glob
+  manifest takes from `git` or a `path`; the vendor directory is read only when
+  `.cargo/config` replaces crates.io with it, found by each folder's manifest at
+  the locked version, and then the registry is not read at all; a relative `CARGO_HOME` is ignored. Glob
   imports that import each other, a `use` list nested thousands deep and two
   facade crates that re-export each other all end, and cost only themselves.
 - **A Terraform module source is never shown or stored with credentials.** The

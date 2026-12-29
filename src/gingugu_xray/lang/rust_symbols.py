@@ -36,7 +36,7 @@ _PRELUDE = frozenset(
 _MAKERS = frozenset("new default from with_capacity open create connect builder bind".split())
 MAX_HOPS = 4  # re-exports followed
 # glob imports and `pub use` rows kept for one file, glob lookups for one link
-MAX_GLOBS, MAX_PUBLIC, MAX_GLOB_LOOKUPS = 64, 4000, 2_000_000
+MAX_GLOBS, MAX_PUBLIC, MAX_GLOB_LOOKUPS = 64, 1000, 2_000_000
 Hit = tuple[str, str, str]  # ("n", file, qual) or ("e", crate path, name)
 
 
@@ -56,8 +56,8 @@ class _Linker:
         self.local: dict[str, dict[tuple[str, str], list | None]] = {}
         self.methods: dict[str, dict[str, list[tuple[str, str]]]] = {}  # crate -> Type.m -> defs
         self.traits: set[tuple[str, str]] = set()
-        self.impls: dict[tuple[str, str], list[tuple[str, str, tuple]]] = {}
-        self.of_type: dict[tuple[str, str], list[tuple[str, str]]] = {}  # type -> its traits
+        self.impls: dict[tuple[str, str], dict[tuple[str, str, tuple], None]] = {}  # in order
+        self.of_type: dict[tuple[str, str], dict[tuple[str, str], None]] = {}  # type -> its traits
         self.chains = Chains(self)
         for rel, raw in raws.items():
             binds: dict = {}
@@ -65,7 +65,7 @@ class _Linker:
                 key = (tuple(inline), "*" if glob else alias or path[-1])
                 if vis == "pub":  # what another crate may reach through this file
                     shown = self.public.setdefault(rel, [])
-                    if len(shown) < MAX_PUBLIC and (key[0], key[1], path) not in shown[-MAX_GLOBS:]:
+                    if len(shown) < MAX_PUBLIC and (key[0], key[1], path) not in shown:
                         shown.append((key[0], key[1], path))
                 if glob:
                     held = self.globs.setdefault(rel, [])
@@ -89,8 +89,8 @@ class _Linker:
             for trait, name, inline in raw["sym"]["impls"]:
                 hit = self._path(rel, tuple(inline), trait.split("."))
                 if hit is not None and hit[0] == "n" and (hit[1], hit[2]) in self.traits:
-                    self.impls.setdefault((hit[1], hit[2]), []).append((rel, name, tuple(inline)))
-                    self.of_type.setdefault((tree.crate[rel], name), []).append((hit[1], hit[2]))
+                    self.impls.setdefault((hit[1], hit[2]), {})[(rel, name, tuple(inline))] = None
+                    self.of_type.setdefault((tree.crate[rel], name), {})[(hit[1], hit[2])] = None
 
     # --- paths --------------------------------------------------------------------------
 
@@ -220,7 +220,7 @@ class _Linker:
         if ty is None or ty[0] != "n" or (ty[1], ty[2]) not in self.traits:
             return None
         found = []
-        for file, name, inline in self.impls.get((ty[1], ty[2]), ()):
+        for file, name, inline in list(self.impls.get((ty[1], ty[2]), ()))[:MAX_PUBLIC]:
             hit = self._method(self._path(file, inline, [name]), rec[3])
             if hit is not None and hit[0] == "n":
                 found.append((hit[1], hit[2]))

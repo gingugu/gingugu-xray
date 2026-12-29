@@ -40,13 +40,17 @@ Recently Completed. Note anything blocked, and on what. -->
     follows on from that checkout by what it declares. `beyond/installed_rust.py` reads a crate where Cargo put
     it: the checkout a `path` dependency points at (a known sibling only), else, at the one version `Cargo.lock`
     records with a registry `source` (no lock, two versions, a `git` or `path` dependency: not followed), the
-    vendor directory `.cargo/config.toml` replaces a source with (that crate, that version, its library), else
+    directory `.cargo/config` (then `config.toml`) replaces `crates-io` with (the folder whose manifest is that
+    crate at that version with its library; once one is in use the registry is never read), else
     `$CARGO_HOME/registry/src/<index>/<name>-<version>` (an absolute `CARGO_HOME` only).
   - Trust (`test_xray_rust_trust.py`): `rust_modules.resolve` takes a crate name for another crate of the
     repo only through `Tree.deps` (the package's own lib, a `path` dependency, the `[workspace.dependencies]`
     of the nearest workspace root by `path`; by the key under `package =`, else by the library's name; never a
-    name in `STD` or one the package also takes from elsewhere); a root file belongs to the manifest whose folder
-    holds it, deepest first, and a file no manifest names takes the nearest package's dependencies; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
+    name in `STD` or one the package also takes from elsewhere); `rust_modules._standing` keeps the
+    packages Cargo would build (a manifest inside another package's folder only when a standing package or
+    workspace names it); a root file belongs to the outermost of them that names it, inside its own folder,
+    and a file no manifest names takes the nearest one's dependencies; `r#name` is `name`; manifests (2,000),
+    dependency keys, module depth (64), impl rows and macro paths are bounded; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
     is carried as `rust_walk.ABSOLUTE`; `redirect.follow` passes a name through at most `MAX_CHAIN` facades; `rust_symbols._Linker._glob` answers each (file, module, name, hop) once, within 2,000,000 lookups a
     link, and keeps 64 globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
     not a crash; `_Checkout.reach` marks a redirect in progress so two facades end; a rename recorded by

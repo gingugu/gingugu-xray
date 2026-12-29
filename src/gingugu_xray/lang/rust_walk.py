@@ -42,13 +42,13 @@ def segments(node, absolute: bool = False) -> list[str] | None:
     out: list[str] = []
     while node is not None:
         if node.type in ("scoped_identifier", "scoped_type_identifier"):
-            out.append(txt(node.child_by_field_name("name")))
+            out.append(txt(node.child_by_field_name("name")).removeprefix("r#"))
             lead = node.children[0].type == "::" if node.children else False
             node = node.child_by_field_name("path")
             if node is None and lead and absolute:
                 out.append(ABSOLUTE)
         elif node.type in ("identifier", "type_identifier", *_KEYWORDS):
-            out.append(txt(node))
+            out.append(txt(node).removeprefix("r#"))  # `r#name` is the name
             break
         elif node.type == "generic_type":  # Vec::<T>::new: the type's own path
             node = node.child_by_field_name("type")
@@ -81,7 +81,8 @@ class Uses:
             self._keep(inline, prefix, path, alias, False)
         elif t == "use_wildcard":
             inner = next(iter(node.named_children), None)
-            self._keep(inline, prefix, segments(inner) if inner is not None else [], "", True)
+            path = segments(inner, not prefix) if inner is not None else []
+            self._keep(inline, prefix, path, "", True)
         elif t == "scoped_use_list":
             head = segments(node.child_by_field_name("path"), not prefix)
             if head is None and node.child_by_field_name("path") is not None:

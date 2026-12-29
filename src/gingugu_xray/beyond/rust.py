@@ -20,6 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import dep_scan, repo_id
+from ..lang.rust_cargo import _join
 from ..lang.rust_symbols_out import EXTERN, MOD, handoff
 from ..symbols import Symbols
 from ..symbols_model import Node
@@ -60,8 +61,9 @@ class RustReader(Declaring):
         if len(found) != 1:
             return None
         path = siblings.table(siblings.toml(root / found[0] / "Cargo.toml"), "lib", "path")
-        ok = isinstance(path, str) and path and not path.startswith("/") and "\\" not in path
-        lib = path if ok and ".." not in path.split("/") else "src/lib.rs"
+        lib = _join("", path) if isinstance(path, str) else "src/lib.rs"
+        if lib is None:  # a library outside its own folder: not a crate to read
+            return None
         return f"{found[0]}/{lib}" if found[0] else lib
 
     def holds(self, root: Path, package: str) -> bool:
@@ -178,9 +180,9 @@ def _packages(root: Path) -> list[tuple[str, str]]:
             break
         if not isinstance(entry, str) or entry.startswith("/") or ".." in entry.split("/"):
             continue
-        entry = entry.strip("/")
-        if entry in ("", "."):
-            continue  # the root package: listed already
+        entry = _join("", entry.strip("/")) if "\\" not in entry else None
+        if not entry:
+            continue  # the root package (listed already), or no folder of this checkout
         if entry.endswith("/*"):
             base = entry[:-2]
             if not _real(root, base):

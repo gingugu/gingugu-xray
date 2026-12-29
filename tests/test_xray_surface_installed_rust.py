@@ -8,6 +8,7 @@ the repo's ``Cargo.lock`` records, and runs nothing.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -130,21 +131,54 @@ def test_a_vendored_crate_the_repo_tracks_is_read_as_the_vendored_copy(home: Pat
     assert out["beyond"]["followed"] == {"helper_lib": "vendored: helper-lib 1.4.2"}
 
 
-def test_a_vendored_folder_at_another_version_or_with_no_library_is_not_the_crate(home: Path):
+def test_once_a_vendor_directory_is_in_use_the_registry_is_not_read(home: Path):
+    """Cargo builds from the directory source alone: a crate missing from it, at another
+    version or with no library there, is not the registry's copy either."""
     _crate(home, "helper-lib", "1.4.2")
     old = {**VENDORED, "vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.0.0")}
-    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **old)))
-    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+    bare = {k: v for k, v in VENDORED.items() if not k.endswith(".rs")}
+    for n, files in enumerate((old, bare, {".cargo/config.toml": USED})):
+        app = _app(home, ("helper-lib", "1.4.2"), **files)
+        assert surface_tool.answer(str(app))["beyond"]["followed"] == {}, n
+        shutil.rmtree(app)
 
 
-def test_a_vendored_manifest_with_no_source_does_not_hide_the_registry(home: Path, tmp_path):
+def test_a_vendored_crate_is_found_by_its_manifest_not_its_folder_name(home: Path):
     _crate(home, "helper-lib", "1.4.2")
-    bare = {
-        ".cargo/config.toml": USED,
-        "vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.4.2"),
-    }
-    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **bare)))
+    moved = {k.replace("vendor/helper-lib", "vendor/zz"): v for k, v in VENDORED.items()}
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **moved)))
+    assert out["beyond"]["followed"] == {"helper_lib": "vendored: helper-lib 1.4.2"}
+
+
+def test_only_the_source_cargo_takes_crates_io_from_is_the_vendor_directory(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    decoy = '[source.unused]\ngit = "https://example.invalid/x"\nreplace-with = "v"\n\n[source.v]\ndirectory = "vendor"\n'
+    out = surface_tool.answer(
+        str(_app(home, ("helper-lib", "1.4.2"), **{**VENDORED, ".cargo/config.toml": decoy}))
+    )
     assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+    bent = "[source.crates-io]\nreplace-with = []\n"
+    shutil.rmtree(home / "checkouts" / "app")
+    out = surface_tool.answer(
+        str(_app(home, ("helper-lib", "1.4.2"), **{".cargo/config.toml": bent}))
+    )
+    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+
+
+def test_cargo_config_without_the_extension_is_the_one_cargo_reads(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    files = {**VENDORED, ".cargo/config": "", ".cargo/config.toml": USED}
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **files)))
+    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+
+
+def test_a_library_path_that_climbs_is_followed_where_it_lands_or_not_at_all(home: Path):
+    folder = _crate(home, "helper-lib", "1.4.2")
+    (folder / "Cargo.toml").write_text(
+        _cargo("helper-lib", version="1.4.2") + '\n[lib]\npath = "../other/lib.rs"\n'
+    )
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"))))
+    assert out["beyond"]["followed"] == {}
 
 
 @pytest.mark.parametrize(

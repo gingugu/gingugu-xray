@@ -17,6 +17,7 @@ guesses: a path whose first segment is none of those is external.
 
 from __future__ import annotations
 
+import fnmatch
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
@@ -30,6 +31,8 @@ PRIMITIVES = frozenset(
     "bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64".split()
 )
 _ROOT_NAMES = ("lib.rs", "main.rs", "mod.rs")
+MAX_ROUNDS = 8  # path dependencies of path dependencies followed to decide who is built
+MAX_MOD_DEPTH = 64  # modules deep a file may sit
 
 
 @dataclass
@@ -71,7 +74,7 @@ def _grow(tree: Tree, raws: dict[str, dict], root: str) -> None:
                 stem = f"{folder}/{name}" if folder else name
                 cands = [f"{stem}.rs", f"{stem}/mod.rs"]
             child = next((c for c in cands if c in raws and c != rel), None)
-            if child is None:
+            if child is None or len(here) + len(inline) >= MAX_MOD_DEPTH:
                 tree.missing += 1
                 continue
             tree.edges.append((rel, child))
@@ -84,13 +87,8 @@ def _grow(tree: Tree, raws: dict[str, dict], root: str) -> None:
 def _workspace(shared: dict, directory: str) -> tuple[dict[str, str], set[str]]:
     """The dependency table of the workspace ``directory`` is in: the nearest
     manifest at or above it that has a ``[workspace]``."""
-    here = directory
-    while True:
-        if here in shared:
-            return shared[here]
-        if not here:
-            return {}, set()
-        here = here.rpartition("/")[0]
+    found = _above(shared, directory, False)
+    return shared[found] if found is not None else ({}, set())
 
 
 def _linked(packages: list[Package], shared: dict) -> dict[str, dict[str, str]]:
@@ -110,7 +108,7 @@ def _linked(packages: list[Package], shared: dict) -> dict[str, dict[str, str]]:
             called = name if renamed else (lib.name if lib is not None else name)
             if lib is not None and called not in plain and called not in STD:
                 table.setdefault(called, lib.lib)
-        if pkg.lib and pkg.name not in STD:
+        if pkg.lib and pkg.name not in STD and pkg.name not in plain:
             table[pkg.name] = pkg.lib
         out[pkg.directory] = table
     return out
@@ -122,28 +120,61 @@ def _old(owner: Package | None, first: str | None = None) -> bool:
     return owner is None or (owner.edition == "2015" and first not in owner.deps)
 
 
+def _above(dirs, directory: str, strict: bool = True) -> str | None:
+    """The nearest folder of ``dirs`` that holds ``directory`` (above it when ``strict``)."""
+    here = directory
+    while True:
+        if here in dirs and not (strict and here == directory):
+            return here
+        if not here:
+            return None
+        here = here.rpartition("/")[0]
+
+
+def _standing(packages: list[Package], shared: dict) -> tuple[list[Package], dict]:
+    """The packages Cargo would build, and the workspace tables that count. A manifest
+    inside another package's folder is one only when a package that stands names its
+    folder: as a ``path`` dependency, or as a member of its workspace. Any other is
+    a file in the repo: it claims no source and declares nothing for anyone."""
+    at = {p.directory: p for p in packages}
+    standing = {d for d in at if d == "" or _above(at, d) is None}
+    roots: dict = {}
+    for _ in range(MAX_ROUNDS):
+        roots = {d: ws for d, ws in shared.items() if d in standing or _above(at, d, False) is None}
+        named = {where for d in standing for where in at[d].local.values()}
+        for d, (paths, _renamed, members) in roots.items():
+            named.update(paths.values())
+            base = f"{d}/" if d else ""
+            pats = [base + m.strip("/").removeprefix("./") for m in members]
+            named.update(p for p in at if any(fnmatch.fnmatchcase(p, pat) for pat in pats))
+        grown = standing | (named & set(at))
+        if grown == standing:
+            break
+        standing = grown
+    return [p for p in packages if p.directory in standing], {d: ws[:2] for d, ws in roots.items()}
+
+
 def place(raws: dict[str, dict], packages: list[Package], shared: dict | None = None) -> Tree:
     """Every file's crate and module path, from the packages' roots outward.
-    ``shared``: workspace folder -> what its ``[workspace.dependencies]`` points at.
-    A file two manifests name as a root is the deeper one's: the nearest manifest."""
+    ``shared``: workspace folder -> ``rust_cargo.workspace_paths`` of its manifest.
+    A file two packages name as a root is the outer one's, as it is for Cargo."""
     tree = Tree()
-    tree.deps = _linked(packages, shared or {})
-    for pkg in sorted(packages, key=lambda p: (-len(p.directory.split("/")) if p.directory else 0)):
+    packages, shared = _standing(packages, shared or {})
+    tree.deps = _linked(packages, shared)
+    for pkg in sorted(packages, key=lambda p: (p.directory.count("/") + bool(p.directory))):
         for root in (pkg.lib, *pkg.programs, *pkg.side):
             if root and root in raws and root not in tree.crate:
                 tree.owner[root] = pkg
                 _grow(tree, raws, root)
     rest = sorted(raws, key=lambda r: (PurePosixPath(r).name not in _ROOT_NAMES, r.count("/"), r))
-    nearest = sorted(packages, key=lambda p: -len(p.directory))
+    at = {p.directory: p for p in packages}
     for rel in rest:
         if rel not in tree.crate:
             # A file no manifest names (a fixture, a script) is built with the package
             # whose folder holds it: that package's dependencies are its own.
-            home = next(
-                (p for p in nearest if not p.directory or rel.startswith(p.directory + "/")), None
-            )
+            home = _above(at, rel.rpartition("/")[0], False)
             if home is not None:
-                tree.owner[rel] = home
+                tree.owner[rel] = at[home]
             _grow(tree, raws, rel)
     return tree
 
