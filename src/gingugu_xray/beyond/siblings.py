@@ -15,7 +15,8 @@ provider only when all of these hold:
   which one is real is not X-ray's to guess.
 
 Siblings are the checkouts directly inside the folders ``repo_id.roots`` lists
-and inside their group folders. Nothing installed is read.
+and inside their group folders. The copy a repo has *installed* is asked for
+first (``beyond/installed.py``); this rule is for what is not installed.
 """
 
 from __future__ import annotations

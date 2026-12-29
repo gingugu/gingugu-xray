@@ -6,7 +6,7 @@ and current; update it whenever any of those change. -->
 
 ## Module Map
 
-Package `gingugu_xray` (`src/gingugu_xray/`, 232 modules, each under 300 lines). Tests in `tests/` (163 test modules, about 2,230 tests) need no gingugu.
+Package `gingugu_xray` (`src/gingugu_xray/`, 237 modules, each under 300 lines). Tests in `tests/` (168 test modules, about 2,230 tests) need no gingugu.
 
 | Area | Modules | What it holds |
 |---|---|---|
