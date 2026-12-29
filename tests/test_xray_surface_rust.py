@@ -12,7 +12,7 @@ CARGO = {
     "Cargo.toml": (
         '[package]\nname = "demo"\nversion = "0.1.0"\n'
         '[dependencies]\naxum = "0.8"\nactix-web = "4"\nrocket = "0.5"\nreqwest = "0.12"\n'
-        'sqlx = "0.8"\ntokio = "1"\n'
+        'sqlx = "0.8"\ntokio = "1"\ndiesel = "2"\nrusqlite = "0.32"\n'
     )
 }
 
@@ -150,3 +150,28 @@ def test_surface_records_survive_the_cache_check():
     assert ADAPTER.valid(raw) and len(raw["sym"]["entries"]) == 3 and len(raw["sym"]["sql"]) == 1
     forged = [["main", "route.get", "n", "h", "", 3, 0, 0, "GET", "/q; say hello", ""]]
     assert not ADAPTER.valid({**raw, "sym": {**raw["sym"], "entries": forged}})
+
+
+def test_database_clients_are_db_sinks_with_a_mode():
+    sym = _rust(
+        {
+            "src/main.rs": (
+                "fn main() { read(); write(todo!()); typed(todo!()); raw(todo!()); }\n"
+                'fn read() { sqlx::query!("SELECT id FROM users"); sqlx::query_as("SELECT 1"); }\n'
+                "fn write(c: diesel::PgConnection) { diesel::insert_into(users); diesel::delete(users); }\n"
+                'fn typed(pool: sqlx::PgPool) { pool.execute("DELETE FROM t"); }\n'
+                'fn raw(c: rusqlite::Connection) { c.execute("x", ()); c.query_row("y", (), |r| r); }\n'
+            )
+        }
+    )
+    found = _rows(sym)["main"][1]
+    got = {(r.sink, r.mode) for r in found if r.category == "db"}
+    assert got == {
+        ("sqlx.query", "query"),
+        ("sqlx.query_as", "query"),
+        ("diesel.insert_into", "write"),
+        ("diesel.delete", "write"),
+        ("sqlx.PgPool.execute", "query"),
+        ("rusqlite.Connection.execute", "query"),
+        ("rusqlite.Connection.query_row", "query"),
+    }

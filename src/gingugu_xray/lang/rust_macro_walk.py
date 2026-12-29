@@ -12,6 +12,9 @@ back the same records the walk makes from real call expressions:
 - ``a::b::name(...)``           -> form "p" (``Self`` replaced by the impl's type)
 - ``value.name(...)``           -> form "a" on a bare name, "s" on ``self``
 
+A macro that *is* a query (``sqlx::query!`` and its family) is also recorded as
+the call of that name, so the catalogue can list it as a database sink.
+
 **A lower bound.** Not recovered: a turbofish call (``f::<T>(x)``), a call on
 another call's result or on a field (``a.b.c()``, ``f().g()``), and whatever a
 macro *builds* from its arguments rather than passes through. A name directly
@@ -22,7 +25,8 @@ template: none of those is a call.
 
 from __future__ import annotations
 
-from .rust_walk import txt
+from ..surface_orm_rs import MACROS
+from .rust_walk import segments, txt
 
 MAX_DEPTH = 32
 _OPEN = ("(", "[", "{")
@@ -70,6 +74,10 @@ def _call(tokens: list, i: int, scope: str, owner: str | None) -> list | None:
 def calls(macro, scope: str, owner: str | None) -> list[list]:
     """Call records for every call shape in ``macro``'s token trees."""
     found: list[list] = []
+    named = segments(macro.child_by_field_name("macro"))
+    if named and named[-1] in MACROS:  # sqlx::query!(..) runs a query: the call `sqlx.query`
+        head = [scope, "p", ".".join(named[:-1]), named[-1], _line(macro)]
+        found.append(head if len(named) > 1 else [scope, "n", named[-1], "", _line(macro)])
     stack = [(c, 0) for c in macro.children if c.type == "token_tree"]
     while stack:
         tree, depth = stack.pop()
