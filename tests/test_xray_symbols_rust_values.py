@@ -45,7 +45,14 @@ def test_a_method_on_a_calls_result_resolves_through_the_declared_result():
     sym = _sym(
         "fn user() { make().engine().run(); Car::new().engine(); maybe()?.engine().tuned().run(); }\n"
     )
-    assert _called(sym, "user") == {"make", "Car.new", "maybe", "Car.engine", "Engine.run", "Engine.tuned"}
+    assert _called(sym, "user") == {
+        "make",
+        "Car.new",
+        "maybe",
+        "Car.engine",
+        "Engine.run",
+        "Engine.tuned",
+    }
     assert sym.unresolved == 0
 
 

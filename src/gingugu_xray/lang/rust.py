@@ -86,7 +86,7 @@ class RustAdapter:
             dsts.setdefault((src, dst), Edge(src, dst, "module", True))
         out.unresolved += tree.missing
         for rel, raw in raws.items():
-            for inline, path, _alias, _glob in raw["uses"]:
+            for inline, path, _alias, _glob, _vis in raw["uses"]:
                 found = rust_modules.resolve(tree, rel, inline, path)
                 if found is None:
                     out.unresolved += 1

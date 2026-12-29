@@ -7,9 +7,12 @@ the file in its crate's module tree later. Records (lists; lines are 1-based):
   chain of inline modules (``mod a { mod b; }`` -> ``["a"]``) it sits in; ``path`` is
   a literal ``#[path = "..."]`` or ``""``.
 - ``inlines``: ``[inline, name]`` - a ``mod name { ... }`` with a body.
-- ``uses``: ``[inline, segments, alias, glob]`` - one path a ``use`` brings in, with
+- ``uses``: ``[inline, segments, alias, glob, vis]`` - one path a ``use`` brings in,
+  with
   groups flattened. ``segments`` keeps ``crate``/``self``/``super`` as written;
-  ``alias`` is the ``as`` name or ``""`` (``_`` for ``as _``); ``glob`` marks ``::*``.
+  ``alias`` is the ``as`` name or ``""`` (``_`` for ``as _``); ``glob`` marks ``::*``;
+  ``vis`` is "pub" (a re-export any crate can reach), "crate" (``pub(crate)`` and
+  the like) or "" (private).
 - ``main``: whether the file defines a top-level ``fn main``.
 
 Anything that does not fit is dropped and counted in ``dropped``, never guessed.
@@ -57,6 +60,7 @@ class Uses:
     def __init__(self) -> None:
         self.out: list[list] = []
         self.dropped = 0
+        self.vis = ""  # of the declaration being added: "pub", "crate" or ""
 
     def add(self, inline: list[str], node, prefix: list[str]) -> None:
         if node is None or len(self.out) >= MAX_RECS:
@@ -98,7 +102,7 @@ class Uses:
         if not path or len(path) > MAX_SEGMENTS:
             self.dropped += 1
             return
-        self.out.append([list(inline), path, alias, glob])
+        self.out.append([list(inline), path, alias, glob, self.vis])
 
 
 def _path_attr(attr) -> str | None:
@@ -139,6 +143,8 @@ def modules(root) -> dict:
                     inlines.append([list(inline), name])
                     stack.append((body, [*inline, name]))
             elif t == "use_declaration":
+                vis = next((txt(c) for c in child.children if c.type == "visibility_modifier"), "")
+                uses.vis = "pub" if vis == "pub" else ("crate" if vis else "")
                 uses.add(inline, child.child_by_field_name("argument"), [])
             elif t == "function_item":
                 if not inline and node is root and txt(child.child_by_field_name("name")) == "main":

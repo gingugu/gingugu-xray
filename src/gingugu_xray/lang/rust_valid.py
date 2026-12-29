@@ -40,7 +40,8 @@ def _mod(r: object) -> bool:
 def _use(r: object) -> bool:
     return (
         isinstance(r, list)
-        and len(r) == 4
+        and len(r) == 5
+        and r[4] in ("pub", "crate", "")
         and _inline(r[0])
         and isinstance(r[1], list)
         and 0 < len(r[1]) <= MAX_SEGMENTS

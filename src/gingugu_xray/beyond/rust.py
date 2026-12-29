@@ -6,22 +6,27 @@ its root ``Cargo.toml`` has that name (``-`` and ``_`` are one letter) and its
 library root exists. A dependency renamed in the caller's manifest
 (``alias = { package = "real-name" }``) is looked for under its real name.
 
-Not followed, and counted so: a sibling whose root manifest is a workspace with
-no ``[package]`` (its member crates have no single identity to match); a module
-reached through a ``#[path]`` attribute; a method on a value made by a function of
-the other crate, whose type the caller cannot name.
+A checkout that is a workspace provides each member crate (``members``: a folder,
+or ``folder/*``); a name two members share is nobody's. Where each module of the
+crate lives comes from the checkout's own graph (``a.b.mod`` aliases), so a
+``#[path]`` module is found where the attribute put it. Only what the crate
+shows - a definition, or a ``pub use`` - can be reached; a method on a value the
+crate's function returned or holds in a field is finished through its
+``fn.return`` and ``Type.field`` aliases.
 """
 
 from __future__ import annotations
 
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from .. import dep_scan
+from .. import dep_scan, repo_id
+from ..lang.rust_symbols_out import MOD
 from ..symbols import Symbols
 from ..symbols_model import Node
-from . import Declaring, siblings
+from . import Declaring, memo, siblings
 
 MAX_HOPS = 4  # re-exports followed
+MAX_MEMBERS = 200  # workspace members read for one checkout
 
 
 class RustReader(Declaring):
@@ -32,43 +37,47 @@ class RustReader(Declaring):
         found = dep_scan.match(self.lang, package, declared)
         if found is None:
             return None
-        renamed = found.spec.startswith("package:")
-        return found.spec.split(" ", 1)[0].removeprefix("package:") if renamed else found.name
+        if not found.spec.startswith("package:"):
+            return found.name
+        real = found.spec.split(" ", 1)[0].removeprefix("package:")
+        memo[("rust.real", package)] = real  # `alias = { package = "real" }`: who to look for
+        return real
 
-    def identity(self, root: Path) -> str | None:
-        name = siblings.table(siblings.toml(root / "Cargo.toml"), "package", "name")
-        return self.same(name) if isinstance(name, str) and name.strip() else None
+    def identity(self, root: Path) -> list[str]:
+        """Every crate the checkout is: its own package, and each member of its
+        workspace. A name two members share is listed twice, so it is nobody's."""
+        return [self.same(name) for _, name in _packages(root)]
 
     def same(self, declared: str) -> str:
         return declared.strip().replace("-", "_").lower()
 
-    @staticmethod
-    def _lib(root: Path) -> str:
-        path = siblings.table(siblings.toml(root / "Cargo.toml"), "lib", "path")
+    def _lib(self, root: Path, package: str) -> str | None:
+        """The library root of the one package in ``root`` named ``package``."""
+        want = self.same(memo.get(("rust.real", package), package))
+        found = [d for d, name in _packages(root) if self.same(name) == want]
+        if len(found) != 1:
+            return None
+        path = siblings.table(siblings.toml(root / found[0] / "Cargo.toml"), "lib", "path")
         ok = isinstance(path, str) and path and not path.startswith("/") and ".." not in path
-        return path.replace("\\", "/") if ok else "src/lib.rs"
+        lib = path.replace("\\", "/") if ok else "src/lib.rs"
+        return f"{found[0]}/{lib}" if found[0] else lib
 
     def holds(self, root: Path, package: str) -> bool:
-        return siblings.any_file(root / self._lib(root))
+        lib = self._lib(root, package)
+        return lib is not None and siblings.any_file(root / lib)
 
     def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
-        lib = self._lib(root)
-        if not name or lib not in sym.defs:
+        lib = self._lib(root, package)
+        if not name or lib is None:
             return []
-        file, inline, is_root = lib, [], True
-        for seg in spec.split(".")[1:]:  # past the crate: the module path
-            if not inline:
-                here = PurePosixPath(file)
-                parent = "" if str(here.parent) == "." else str(here.parent)
-                own = is_root or here.name == "mod.rs"
-                folder = parent if own else "/".join(p for p in (parent, here.stem) if p)
-                stem = f"{folder}/{seg}" if folder else seg
-                child = next((c for c in (f"{stem}.rs", f"{stem}/mod.rs") if c in sym.defs), None)
-                if child is not None:
-                    file, is_root = child, False
-                    continue
-            inline.append(seg)  # an inline module: part of the definition's name
-        node = self._definition(sym, file, ".".join([*inline, name]))
+        segs = spec.split(".")[1:]  # past the crate: the module path
+        file, rest = lib, segs
+        for cut in range(len(segs), 0, -1):  # the longest module the crate placed in a file
+            home = sym.aliases.get((lib, ".".join([*segs[:cut], MOD])))
+            if home is not None and home[1] == MOD:
+                file, rest = home[0], segs[cut:]
+                break
+        node = self._definition(sym, file, ".".join([*rest, name]))  # `rest`: inline modules
         return [node] if node else []
 
     @staticmethod
@@ -106,6 +115,42 @@ class RustReader(Declaring):
 
 def _known(sym: Symbols, path: str, qual: str) -> bool:
     return qual in sym.defs.get(path, {}) or (path, qual) in sym.aliases
+
+
+def _packages(root: Path) -> list[tuple[str, str]]:
+    """``(directory, package name)`` of the package at ``root`` and of each workspace
+    member: ``members`` entries are folders, or a folder and ``*`` for each one in it."""
+    key = ("rust.packages", str(root))
+    if key in memo:
+        return memo[key]
+    data = siblings.toml(root / "Cargo.toml")
+    found: list[tuple[str, str]] = []
+    own = siblings.table(data, "package", "name")
+    if isinstance(own, str) and own.strip():
+        found.append(("", own.strip()))
+    members = siblings.table(data, "workspace", "members")
+    skipped = siblings.table(data, "workspace", "exclude")
+    skipped = (
+        {e.strip("/") for e in skipped if isinstance(e, str)}
+        if isinstance(skipped, list)
+        else set()
+    )
+    folders: list[str] = []
+    for entry in members if isinstance(members, list) else ():
+        if not isinstance(entry, str) or entry.startswith("/") or ".." in entry.split("/"):
+            continue
+        entry = entry.strip("/")
+        if entry.endswith("/*"):
+            base = entry[:-2]
+            folders += [f"{base}/{p.name}" for p in repo_id.entries(root / base) if p.is_dir()]
+        elif "*" not in entry:
+            folders.append(entry)
+    for folder in dict.fromkeys(folders[:MAX_MEMBERS]):
+        name = siblings.table(siblings.toml(root / folder / "Cargo.toml"), "package", "name")
+        if folder not in skipped and isinstance(name, str) and name.strip():
+            found.append((folder, name.strip()))
+    memo[key] = found
+    return found
 
 
 READER = RustReader()

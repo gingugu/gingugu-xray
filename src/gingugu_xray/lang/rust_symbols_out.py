@@ -9,8 +9,11 @@ case, so the trailing upper-case segments of the path move over to the item.
 ``aliases`` are the facts a checkout that calls *into* this one cannot work out
 from the cached graph alone (``Symbols.aliases``):
 
-- ``(file, name) -> (file, qual)``: the definition a ``use`` in that file brings in
-  under ``name`` - what ``pub use`` re-exports;
+- ``(file, name) -> (file, qual)``: the definition a ``pub use`` in that file shows
+  under ``name`` (a ``pub use m::*`` shows each definition of ``m``). A private or
+  ``pub(crate)`` ``use`` is the crate's own business and is not written;
+- ``(crate root, "a.b.mod") -> (file, "mod")``: the file the module ``a::b`` lives
+  in, wherever ``#[path]`` or the layout put it;
 - ``(type's file, "Type.method") -> (impl's file, "Type.method")``: a method whose
   ``impl`` block sits in another file of the crate;
 - ``(type's file, "Type.method") -> (trait's file, "Trait.method")``: a default
@@ -21,8 +24,10 @@ from __future__ import annotations
 
 from ..symbols_model import Node
 from ..symbols_out import OPAQUE
+from . import rust_modules
 
 MAX_ALIASES = 50_000
+MOD = "mod"  # a module's alias key and target: a keyword, so never a real name
 MAX_ITEM = 8  # the dotted parts an item may have (surface_link._ITEM)
 
 
@@ -45,11 +50,25 @@ def aliases(linker) -> dict[Node, Node]:
         if len(out) < MAX_ALIASES and key != target and key[1] not in defs.get(key[0], {}):
             out.setdefault(key, target)
 
-    for rel, binds in linker.binds.items():
-        for (inline, name), path in binds.items():
+    for rel, shown in linker.public.items():  # only a `pub use` is another crate's to reach
+        for inline, name, path in shown:
+            if name == "*":
+                found = rust_modules.resolve(linker.tree, rel, list(inline), path)
+                if found is None or found[0] != "file" or found[2]:
+                    continue
+                prefix = ".".join(found[3])
+                for qual in defs.get(found[1], {}):
+                    tail = qual[len(prefix) + 1 :] if prefix else qual
+                    if (not prefix or qual.startswith(prefix + ".")) and "." not in tail:
+                        add((rel, ".".join([*inline, tail])), (found[1], qual))
+                continue
             hit = linker._path(rel, inline, path)
             if hit is not None and hit[0] == "n":
                 add((rel, ".".join([*inline, name])), (hit[1], hit[2]))
+    for root, modules in linker.tree.files.items():  # where each module of a crate lives
+        for mod, file in modules.items():
+            if mod and file != root:
+                add((root, ".".join([*mod, MOD])), (file, MOD))
     types: dict[tuple[str, str], list[Node]] = {}  # (crate, short name) -> the type's defs
     for rel, quals in defs.items():
         for qual, (kind, _, _) in quals.items():

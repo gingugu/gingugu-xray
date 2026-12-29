@@ -50,6 +50,7 @@ class _Linker:
         self.res = {rel: dict(map(tuple, s["results"])) for rel, s in syms.items()}
         self.binds: dict[str, dict[tuple[tuple, str], list[str]]] = {}
         self.globs: dict[str, list[tuple[tuple, list[str]]]] = {}
+        self.public: dict[str, list[tuple[tuple, str, list[str]]]] = {}  # `pub use`, by file
         self.local: dict[str, dict[tuple[str, str], list | None]] = {}
         self.methods: dict[str, dict[str, list[tuple[str, str]]]] = {}  # crate -> Type.m -> defs
         self.traits: set[tuple[str, str]] = set()
@@ -58,11 +59,14 @@ class _Linker:
         self.chains = Chains(self)
         for rel, raw in raws.items():
             binds: dict = {}
-            for inline, path, alias, glob in raw["uses"]:
+            for inline, path, alias, glob, vis in raw["uses"]:
+                key = (tuple(inline), "*" if glob else alias or path[-1])
+                if vis == "pub":  # what another crate may reach through this file
+                    self.public.setdefault(rel, []).append((key[0], key[1], path))
                 if glob:
                     self.globs.setdefault(rel, []).append((tuple(inline), path))
                 elif alias != "_":
-                    binds.setdefault((tuple(inline), alias or path[-1]), path)
+                    binds.setdefault(key, path)
             self.binds[rel] = binds
             local: dict = {}
             for t in syms[rel]["types"]:

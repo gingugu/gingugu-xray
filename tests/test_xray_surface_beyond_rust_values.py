@@ -65,7 +65,11 @@ def _repo(folder: Path, files: dict[str, str]) -> Path:
 def out(tmp_path: Path, monkeypatch) -> dict:
     roots = tmp_path / "checkouts"
     monkeypatch.setenv("MEMORY_XRAY_REPOS", str(roots))
-    lib = {"Cargo.toml": _cargo("helper-lib"), "src/lib.rs": "pub mod client;\n", "src/client.rs": CLIENT}
+    lib = {
+        "Cargo.toml": _cargo("helper-lib"),
+        "src/lib.rs": "pub mod client;\n",
+        "src/client.rs": CLIENT,
+    }
     _repo(roots / "helper-lib", lib)
     app = {"src/main.rs": MAIN, "Cargo.toml": _cargo("app", 'helper-lib = "1"')}
     return surface_tool.answer(str(_repo(roots / "app", app)))
