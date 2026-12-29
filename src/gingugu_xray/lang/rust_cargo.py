@@ -1,0 +1,120 @@
+"""``Cargo.toml`` read as data: the crates a package builds and where each one starts.
+
+Never runs ``cargo``. A manifest gives a package name, and the crate roots follow
+from Cargo's own layout rules: ``src/lib.rs`` (the library, importable by the
+package's name with ``-`` as ``_``), ``src/main.rs`` and ``src/bin/*.rs`` (programs),
+and ``tests/``, ``benches/`` and ``examples/`` (each file its own crate). ``[lib]``
+and ``[[bin]]`` may name another path. A manifest that is not valid TOML, or
+names nothing usable, yields no crate and is reported as malformed.
+"""
+
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+
+MAX_NAME = 64
+MAX_TARGETS = 256
+_SIDE_DIRS = ("tests", "benches", "examples")
+
+
+@dataclass
+class Package:
+    directory: str  # "" at the repo root
+    name: str  # as an import name: ``my-crate`` -> ``my_crate``
+    lib: str | None = None  # the library root, repo-relative
+    programs: list[str] = field(default_factory=list)  # bin roots
+    side: list[str] = field(default_factory=list)  # tests, benches, examples
+    deps: list[str] = field(default_factory=list)  # declared dependency import names
+
+
+def crate_name(raw: object) -> str | None:
+    if not isinstance(raw, str) or not 0 < len(raw) <= MAX_NAME:
+        return None
+    name = raw.replace("-", "_")
+    return name if name.isidentifier() and name.isascii() else None
+
+
+def _join(directory: str, rel: str) -> str | None:
+    """``rel`` under ``directory``, normalised; None when it leaves the repo."""
+    if not isinstance(rel, str) or not rel or rel.startswith("/") or "\\" in rel:
+        return None
+    parts: list[str] = [p for p in directory.split("/") if p]
+    for part in rel.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                return None
+            parts.pop()
+        else:
+            parts.append(part)
+    return "/".join(parts)
+
+
+def _table(data: object, key: str) -> dict:
+    found = data.get(key) if isinstance(data, dict) else None
+    return found if isinstance(found, dict) else {}
+
+
+def _dep_names(data: dict) -> list[str]:
+    names: list[str] = []
+    tables = [_table(data, k) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+    for target in _table(data, "target").values():
+        tables += [_table(target, k) for k in ("dependencies", "dev-dependencies")]
+    for table in tables:
+        for key, spec in table.items():
+            # `alias = { package = "real-name" }`: the code imports the alias.
+            name = crate_name(key)
+            if name and isinstance(spec, (str, dict)) and name not in names:
+                names.append(name)
+    return names[:MAX_TARGETS]
+
+
+def read(path: str, data: bytes, files: set[str]) -> Package | None:
+    """The package ``path`` (a ``Cargo.toml``) declares, with the crate roots that
+    exist among ``files``; None for a workspace-only or malformed manifest."""
+    try:
+        doc = tomllib.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+    name = crate_name(_table(doc, "package").get("name"))
+    if name is None:
+        return None
+    parent = str(PurePosixPath(path).parent)
+    directory = "" if parent == "." else parent
+    pkg = Package(directory, name, deps=_dep_names(doc))
+    lib = _table(doc, "lib")
+    pkg.name = crate_name(lib.get("name")) or name
+    root = _join(directory, lib.get("path") if isinstance(lib.get("path"), str) else "src/lib.rs")
+    pkg.lib = root if root in files else None
+    wanted = [_join(directory, "src/main.rs")]
+    bins = doc.get("bin")
+    for target in (bins if isinstance(bins, list) else [])[:MAX_TARGETS]:
+        if isinstance(target, dict) and isinstance(target.get("path"), str):
+            wanted.append(_join(directory, target["path"]))
+    prefix = _join(directory, "src/bin") or "src/bin"
+    for rel in sorted(files):
+        if rel.startswith(prefix + "/") and rel.endswith(".rs"):
+            tail = rel[len(prefix) + 1 :]
+            if "/" not in tail or (tail.count("/") == 1 and tail.endswith("/main.rs")):
+                wanted.append(rel)
+        for side in _SIDE_DIRS:
+            base = _join(directory, side) or side
+            if rel.startswith(base + "/") and rel.endswith(".rs"):
+                tail = rel[len(base) + 1 :]
+                if "/" not in tail or (tail.count("/") == 1 and tail.endswith("/main.rs")):
+                    pkg.side.append(rel)
+    pkg.programs = [r for r in dict.fromkeys(wanted) if r in files][:MAX_TARGETS]
+    pkg.side = pkg.side[:MAX_TARGETS]
+    return pkg
+
+
+def is_workspace(data: bytes) -> bool:
+    """A manifest that only groups other packages: no crate of its own, and no fault."""
+    try:
+        doc = tomllib.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(doc.get("workspace"), dict) and "package" not in doc

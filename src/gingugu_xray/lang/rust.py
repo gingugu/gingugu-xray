@@ -1,0 +1,96 @@
+"""Rust: parsed with tree-sitter, placed through ``Cargo.toml``; imports name modules.
+
+A Rust file belongs to one crate and sits at one module path in it
+(``rust_modules``). The graph has file nodes only: ``mod x;`` points at the file
+it declares, and each ``use`` points at the file of the module it reaches - in
+this crate, or in another crate of the repo by its import name. A ``use`` of
+anything else (the standard library, a dependency) is counted external; a
+``mod`` with no file behind it is counted unresolved.
+
+The adapter gets bytes only and never runs ``cargo`` or ``rustc``.
+"""
+
+from __future__ import annotations
+
+from ..model import Edge, FileInfo, LangResult
+from . import rust_cargo, rust_modules, rust_valid, rust_walk
+
+_PARSER = None
+
+
+def _parser():
+    """Built once; tree-sitter loads only for a repo that holds Rust."""
+    global _PARSER
+    if _PARSER is None:
+        import tree_sitter as ts
+        import tree_sitter_rust as tsr
+
+        _PARSER = ts.Parser(ts.Language(tsr.language()))
+    return _PARSER
+
+
+def is_test(path: str) -> bool:
+    """A Rust test file, by Cargo's layout and the usual names: anything under a
+    ``tests`` or ``benches`` directory, ``tests.rs``, ``*_test.rs``, ``*_tests.rs``."""
+    parts = path.split("/")
+    name = parts[-1]
+    return (
+        "tests" in parts[:-1]
+        or "benches" in parts[:-1]
+        or name == "tests.rs"
+        or name.endswith(("_test.rs", "_tests.rs"))
+    )
+
+
+class RustAdapter:
+    name = "rust"
+    extensions = (".rs",)
+    manifests = ("Cargo.toml",)
+
+    def parse(self, rel: str, data: bytes) -> dict:
+        """What the bytes alone say; ``rel`` is unused (the answer is cached by content)."""
+        root = _parser().parse(data).root_node
+        return {**rust_walk.modules(root), "err": root.has_error}
+
+    @staticmethod
+    def valid(raw: object) -> bool:
+        return rust_valid.valid(raw)
+
+    def extract(self, sources: dict[str, bytes], manifests: dict[str, bytes]) -> LangResult:
+        return self.link({rel: self.parse(rel, data) for rel, data in sources.items()}, manifests)
+
+    def link(self, raws: dict[str, dict], manifests: dict[str, bytes]) -> LangResult:
+        out = LangResult()
+        files = set(raws)
+        packages = []
+        for mpath in sorted(manifests):
+            pkg = rust_cargo.read(mpath, manifests[mpath], files)
+            if pkg is not None:
+                packages.append(pkg)
+            elif not rust_cargo.is_workspace(manifests[mpath]):
+                out.skipped.append((mpath, "malformed"))
+        tree = rust_modules.place(raws, packages)
+        entries = {r for p in packages for r in (p.lib, *p.programs) if r}
+        for rel, raw in raws.items():
+            if raw["err"]:
+                out.parse_errors.append(rel)
+            entry = rel in entries or (raw["main"] and tree.crate[rel] == rel)
+            out.files.append(FileInfo(rel, is_test(rel), bool(entry), self.name))
+        dsts: dict[tuple[str, str], Edge] = {}
+        for src, dst in tree.edges:
+            dsts.setdefault((src, dst), Edge(src, dst, "module", True))
+        out.unresolved += tree.missing
+        for rel, raw in raws.items():
+            for inline, path, _alias, _glob in raw["uses"]:
+                found = rust_modules.resolve(tree, rel, inline, path)
+                if found is None:
+                    out.unresolved += 1
+                elif found[0] == "ext":
+                    out.external += 1
+                elif found[1] != rel:
+                    dsts.setdefault((rel, found[1]), Edge(rel, found[1], "module", True))
+        out.edges.extend(dsts.values())
+        return out
+
+
+ADAPTER = RustAdapter()

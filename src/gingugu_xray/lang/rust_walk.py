@@ -1,0 +1,163 @@
+"""The tree-sitter half of the Rust reader: one parsed file in, JSON-safe records out.
+
+Depends on the file's bytes alone, so it is cached by content; ``rust.link`` places
+the file in its crate's module tree later. Records (lists; lines are 1-based):
+
+- ``mods``: ``[inline, name, path]`` - a ``mod name;`` declaration. ``inline`` is the
+  chain of inline modules (``mod a { mod b; }`` -> ``["a"]``) it sits in; ``path`` is
+  a literal ``#[path = "..."]`` or ``""``.
+- ``inlines``: ``[inline, name]`` - a ``mod name { ... }`` with a body.
+- ``uses``: ``[inline, segments, alias, glob]`` - one path a ``use`` brings in, with
+  groups flattened. ``segments`` keeps ``crate``/``self``/``super`` as written;
+  ``alias`` is the ``as`` name or ``""`` (``_`` for ``as _``); ``glob`` marks ``::*``.
+- ``main``: whether the file defines a top-level ``fn main``.
+
+Anything that does not fit is dropped and counted in ``dropped``, never guessed.
+"""
+
+from __future__ import annotations
+
+MAX_RECS = 5000
+MAX_SEGMENTS = 16
+MAX_DEPTH = 8  # inline modules deep
+_KEYWORDS = ("crate", "self", "super")
+
+
+def txt(node) -> str:
+    return node.text.decode("utf-8", errors="replace") if node is not None else ""
+
+
+def ident(name: object) -> bool:
+    return isinstance(name, str) and 0 < len(name) <= 128 and name.isidentifier()
+
+
+def segments(node) -> list[str] | None:
+    """A path expression as its segments; None for a shape that is no plain path."""
+    out: list[str] = []
+    while node is not None:
+        if node.type in ("scoped_identifier", "scoped_type_identifier"):
+            out.append(txt(node.child_by_field_name("name")))
+            node = node.child_by_field_name("path")
+        elif node.type in ("identifier", "type_identifier", *_KEYWORDS):
+            out.append(txt(node))
+            break
+        elif node.type == "generic_type":  # Vec::<T>::new: the type's own path
+            node = node.child_by_field_name("type")
+        else:
+            return None
+        if len(out) > MAX_SEGMENTS:
+            return None
+    out.reverse()
+    return out if out and all(s in _KEYWORDS or ident(s) for s in out) else None
+
+
+class Uses:
+    """Flattens ``use`` trees into one record per imported path."""
+
+    def __init__(self) -> None:
+        self.out: list[list] = []
+        self.dropped = 0
+
+    def add(self, inline: list[str], node, prefix: list[str]) -> None:
+        if node is None or len(self.out) >= MAX_RECS:
+            self.dropped += 1
+            return
+        t = node.type
+        if t in ("scoped_identifier", "identifier", *_KEYWORDS):
+            self._keep(inline, prefix, segments(node), "", False)
+        elif t == "use_as_clause":
+            alias = txt(node.child_by_field_name("alias"))
+            self._keep(inline, prefix, segments(node.child_by_field_name("path")), alias, False)
+        elif t == "use_wildcard":
+            inner = next(iter(node.named_children), None)
+            self._keep(inline, prefix, segments(inner) if inner is not None else [], "", True)
+        elif t == "scoped_use_list":
+            head = segments(node.child_by_field_name("path"))
+            if head is None and node.child_by_field_name("path") is not None:
+                self.dropped += 1
+                return
+            for child in self._items(node.child_by_field_name("list")):
+                self.add(inline, child, [*prefix, *(head or [])])
+        elif t == "use_list":
+            for child in self._items(node):
+                self.add(inline, child, prefix)
+        else:
+            self.dropped += 1
+
+    @staticmethod
+    def _items(node) -> list:
+        return list(node.named_children) if node is not None else []
+
+    def _keep(self, inline, prefix, tail, alias: str, glob: bool) -> None:
+        if tail is None or not (alias in ("", "_") or ident(alias)):
+            self.dropped += 1
+            return
+        path = [*prefix, *tail]
+        if path and path[-1] == "self" and len(path) > 1:  # use a::b::{self}: the module
+            path = path[:-1]
+        if not path or len(path) > MAX_SEGMENTS:
+            self.dropped += 1
+            return
+        self.out.append([list(inline), path, alias, glob])
+
+
+def _path_attr(attr) -> str | None:
+    """The string of a ``#[path = "..."]`` attribute item; None for any other."""
+    inner = next((c for c in attr.named_children if c.type == "attribute"), None)
+    if inner is None:
+        return None
+    kids = inner.named_children
+    if len(kids) != 2 or txt(kids[0]) != "path" or kids[1].type != "string_literal":
+        return None
+    parts = [c for c in kids[1].named_children if c.type == "string_content"]
+    return txt(parts[0]) if len(parts) == 1 else None
+
+
+def modules(root) -> dict:
+    """The ``mods``, ``inlines``, ``uses`` and ``main`` records of one parsed file."""
+    mods: list[list] = []
+    inlines: list[list] = []
+    uses = Uses()
+    main = False
+    stack: list[tuple[object, list[str]]] = [(root, [])]
+    while stack:
+        node, inline = stack.pop()
+        pending: str | None = None
+        for child in node.children:
+            t = child.type
+            if t == "attribute_item":
+                pending = _path_attr(child) or pending
+                continue
+            if t == "mod_item":
+                name = txt(child.child_by_field_name("name"))
+                body = child.child_by_field_name("body")
+                if not ident(name) or len(mods) + len(inlines) >= MAX_RECS:
+                    uses.dropped += 1
+                elif body is None:
+                    mods.append([list(inline), name, pending or ""])
+                elif len(inline) < MAX_DEPTH:
+                    inlines.append([list(inline), name])
+                    stack.append((body, [*inline, name]))
+            elif t == "use_declaration":
+                uses.add(inline, child.child_by_field_name("argument"), [])
+            elif t == "function_item":
+                if not inline and node is root and txt(child.child_by_field_name("name")) == "main":
+                    main = True
+                body = child.child_by_field_name("body")
+                if body is not None:
+                    stack.append((body, inline))  # a `use` inside a function still imports
+            elif t in ("impl_item", "trait_item"):
+                body = child.child_by_field_name("body")
+                if body is not None:
+                    stack.append((body, inline))
+            elif t in ("block", "declaration_list", "expression_statement"):
+                stack.append((child, inline))
+            if t not in ("line_comment", "block_comment"):
+                pending = None
+    return {
+        "mods": mods,
+        "inlines": inlines,
+        "uses": uses.out,
+        "main": main,
+        "dropped": uses.dropped,
+    }
