@@ -12,10 +12,11 @@ a lower bound.
 
 from __future__ import annotations
 
+from .. import surface_catalog as cat
 from .. import surface_link
 from ..symbols import MODULE, Symbols
 from ..symbols_virtual import record
-from . import factory_link, ts_flow, ts_symbols_fields
+from . import factory_link, ts_flow, ts_leave, ts_symbols_fields
 from .ts_dispatch import TsDispatch
 from .ts_exports import EXT, Modules
 from .ts_mount_values import Values
@@ -245,6 +246,9 @@ class _Linker:
                 node = target[1:] if isinstance(target, tuple) else None
                 ext = None if node else self.orm.name(rel, rec) or self._ext_name(rel, rec)
                 col.call(rel, rec, node, ext)
+                if node is None and not (ext and cat.sink("typescript", ext)):
+                    if (left := ts_leave.out_of(self, rel, rec)) is not None:
+                        col.leave(rel, rec, *left)
                 if target == EXT:
                     out.external += 1
                 elif target is None:
@@ -273,7 +277,8 @@ class _Linker:
             factory_link.attach(col, start, wrappers)
         col.finish()
         ts_flow.link(self, out, EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = ts_leave.aliases(self)
         return out
 
 
