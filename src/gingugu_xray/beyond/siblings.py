@@ -78,7 +78,14 @@ def declared(root: Path) -> list[dep_scan.Declared]:
         if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
             if (data := read(child)) is not None:
                 found[child.name] = data
-    return dep_scan.declared(found)
+    return dep_scan.declared(found) + _also(root)
+
+
+def _also(root: Path) -> list[dep_scan.Declared]:
+    """What a language's reader adds to the manifests' own list (a Go ``replace``)."""
+    from . import READERS
+
+    return [row for r in READERS for row in getattr(r, "also_declared", lambda _root: ())(root)]
 
 
 class Siblings:

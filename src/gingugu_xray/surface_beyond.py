@@ -131,13 +131,14 @@ class _World:
             finally:
                 self.building.discard(child)
             self.read[child] = got
-        if got is not None:
-            self.followed.setdefault(package, got.name)
-            if depth > 1 and package not in self.followed_near:
-                self.far.add(package)
+        if got is not None:  # a reader may list a package under what holds it (a Go module)
+            shown = getattr(reader, "group", str)(package)
+            self.followed.setdefault(shown, got.name)
+            if depth > 1 and shown not in self.followed_near:
+                self.far.add(shown)
             elif depth == 1:
-                self.followed_near.add(package)
-                self.far.discard(package)
+                self.followed_near.add(shown)
+                self.far.discard(shown)
         return got
 
 
@@ -231,7 +232,9 @@ class _Checkout:
         key = (reader.lang, spec, name)
         if key not in self._reach:
             nodes = reader.locate(self.root, self.sym, package, spec, name)
-            if not nodes:
+            if nodes is None:  # not a call after all (a Go type conversion): nothing to count
+                self._reach[key] = ([], [])
+            elif not nodes:
                 self._reach[key] = None
             else:
                 start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))
