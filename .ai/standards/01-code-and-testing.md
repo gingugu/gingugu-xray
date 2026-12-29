@@ -9,9 +9,9 @@ pass before a PR. Update when any of them change. -->
 - Python 3.11+, type hints on public functions, `ruff` and `black` clean at line length 100.
 - A module stays under 300 lines; split early.
 - Only `host.py` may import gingugu.
-- **Every language X-ray parses.** A surface covers Python, TypeScript/JavaScript, Go and Rust as far as static reading can take each one, and Terraform for what it deploys. No extension gates: test-file rules go through `lang.is_test`, test-name ranking through `hook_common._is_test_name`, and `links` has its own `links.model.is_test`. A language a surface cannot serve is named in its output.
+- **Every language X-ray parses.** A surface covers Python, TypeScript/JavaScript, Go, Rust and Terraform as far as static reading can take each one. No extension gates: test-file rules go through `lang.is_test`, test-name ranking through `hook_common._is_test_name`, and `links` has its own `links.model.is_test`. A language a surface cannot serve is named in its output.
 - **Gaps are counted, never hidden.** An unresolved call is counted and the answer says its number is a lower bound.
-- The checkout, every cache and every hook payload are untrusted input: validate shape before use, never execute, never follow a path out of the repo.
+- The checkout, every cache and every hook payload are untrusted input: validate shape before use, never execute, and never follow a path out of what is being read: a link out of the repo, out of a sibling checkout or out of an installed package is refused. Reading a dependency is `beyond/`'s job alone, and only the copy the repo has installed or a sibling checkout that is that project.
 - A hook never breaks a session on its own failure: each catches the failures it expects (`XrayError`, `ValueError`, `OSError`) and gingugu's hook entry points catch the rest.
 - A change to what a parse or graph contains bumps `extract.EXTRACTOR_VERSION`.
 

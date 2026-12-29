@@ -1,7 +1,8 @@
 """Following a reference out of a checkout: one reader per language.
 
-``surface_beyond`` follows a call that leaves the repo into the sibling checkout
-that provides the package. Everything it needs to know about a language sits
+``surface_beyond`` follows a call that leaves the repo into the dependency: the
+copy the repo has installed (``installed.py``), else the sibling checkout that
+is that project (``siblings.py``). Everything it needs to know about a language sits
 behind a :class:`Reader`; the follower itself knows none of them.
 
 An out-call is recorded by the language's linker as ``(path, caller, spec, name,
@@ -28,10 +29,14 @@ the linker cannot say what in it is called. ``locate`` finds nothing for it, so
 it is counted and never followed. A linker hands one over rather than drop a
 call it knows leaves the repo.
 
+A reader may also offer two optional methods, used when present:
+``also_declared(root)`` adds declarations the manifests' plain reading misses
+(a Go ``replace``, a ``go.work``), and ``group(package)`` names what ``followed``
+lists a package under (a Go module holds many import paths).
+
 A reader may also offer ``redirect(root, sym, package, spec, name)``: when the name
-is one the checkout only passes on from another package (a facade's re-export),
-the ``(spec, name)`` it really is there. The follower then goes on from that
-checkout, by what it declares.
+is one the checkout only passes on from another package (a Rust facade's ``pub use
+other::f``), the ``(spec, name)`` it really is there (``beyond/redirect.py``).
 
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
@@ -81,10 +86,14 @@ class Reader(Protocol):
         """Whether ``root`` really contains ``package`` (files, not just a name)."""
         ...
 
-    def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
+    def locate(
+        self, root: Path, sym: Symbols, package: str, spec: str, name: str
+    ) -> list[Node] | None:
         """The definitions ``(path, qual)`` in ``sym`` that ``spec``/``name`` starts:
         one for a function, several for a reference that runs several (a module
-        that deploys handlers), none when it names no definition there.
+        that deploys handlers, an interface's implementers), an empty list when it
+        names no definition there (counted unresolved), and None when it turns out
+        not to be a call at all (a Go type conversion): neither followed nor counted.
         ``sym.aliases`` carries what a module re-exports and what a class inherits."""
         ...
 

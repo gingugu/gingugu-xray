@@ -47,6 +47,7 @@ class Entry:
     method: str = ""  # surface_route: "" or "GET", "GET|POST"...
     route: str = ""  # the route, tool name or command it answers to; "" unknown
     end: int = 0  # an inline callback's last line: sinks added to its scope later belong to it
+    start: int = 0  # ... and its first
 
 
 @dataclass
@@ -108,7 +109,7 @@ def to_json(sym: Symbols) -> dict:
         "sinks": [list(s) for s in sym.sinks],
         "entries": [
             [e.path, e.label, e.kind, e.line, e.handler, [list(n) for n in e.nodes]]
-            + [[list(d) for d in e.direct], e.inline, e.method, e.route, e.end]
+            + [[list(d) for d in e.direct], e.inline, e.method, e.route, e.end, e.start]
             for e in sym.entries
         ],
         "refs": [[*k, n] for k, n in sym.refs.items()],
@@ -128,7 +129,7 @@ def to_json(sym: Symbols) -> dict:
 def _entry(e: list) -> Entry:
     nodes = tuple((n[0], n[1]) for n in e[5])
     direct = tuple((d[0], d[1]) for d in e[6])
-    return Entry(e[0], e[1], e[2], e[3], e[4], nodes, direct, e[7], e[8], e[9], e[10])
+    return Entry(e[0], e[1], e[2], e[3], e[4], nodes, direct, e[7], e[8], e[9], e[10], e[11])
 
 
 def from_json(data: object) -> Symbols | None:

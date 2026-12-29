@@ -30,7 +30,7 @@ from __future__ import annotations
 import ast
 
 from . import surface_orm as orm
-from .symbols_member import Ref, type_ref
+from .symbols_member import Ref, _returns, type_ref
 
 MODULE = "<module>"
 KINDS = ("alias", "targ", "ret", "derived", "pathy", "made", "rtype")
@@ -68,6 +68,28 @@ def ret(annotation: ast.expr | None) -> Ref | None:
     return None
 
 
+def _built(node: ast.AST) -> Ref | None:
+    """The one thing an unannotated function returns when every ``return`` in it is a
+    call of the same name: ``return Client(url)`` in each branch. The linker keeps it
+    only if that name is a class; a bare ``return``, a second name, or anything that
+    is not such a call leaves the function untyped."""
+    found = {
+        (
+            ("n", r.value.func.id, "")
+            if isinstance(r.value, ast.Call) and isinstance(r.value.func, ast.Name)
+            else (
+                ("a", r.value.func.value.id, r.value.func.attr)
+                if isinstance(r.value, ast.Call)
+                and isinstance(r.value.func, ast.Attribute)
+                and isinstance(r.value.func.value, ast.Name)
+                else None
+            )
+        )
+        for r in _returns(node)
+    }
+    return found.pop() if len(found) == 1 and None not in found else None
+
+
 class ExtWalk:
     def __init__(self) -> None:
         self.records: list[list] = []
@@ -86,6 +108,8 @@ class ExtWalk:
             self._add("ret", qual, "", ref)
         elif (ref := type_ref(getattr(node, "returns", None))) is not None:
             self._add("rtype", qual, "", ref)
+        elif getattr(node, "returns", None) is None and (ref := _built(node)) is not None:
+            self._add("rtype", qual, "", ref)  # no annotation: what every return constructs
 
     def annotated(self, scope: str, var: str, annotation: ast.expr | None) -> None:
         ref = targ(annotation)

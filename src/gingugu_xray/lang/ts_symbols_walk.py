@@ -26,6 +26,10 @@ Records (lists, so a JSON round trip is the identity):
   name "*" is ``export *``; with no spec it is a local ``export {orig as name}`` or
   the default export (name "default"). ``export default {f, g: h}`` adds one
   ``["default.f", "", "f"]`` / ``["default.g", "", "h"]`` per property naming a name.
+  ``export * as ns from`` is ``["ns.*", spec, ""]``. CommonJS: ``exports.k = v``,
+  ``module.exports.k = v`` and each property of ``module.exports = {...}`` are
+  ``[k, "", name]``. A function or class exported without a name (``export default
+  function () {}``, ``exports.k = () => ...``) is a def named ``default`` or by its key.
 
 Anonymous functions and callbacks open no scope: their calls belong to the
 enclosing definition. The walk is a loop over an explicit stack, and a file
@@ -73,6 +77,7 @@ class _Records(Binds):
         self.bases: list[list] = []
         self.impls: list[list] = []
         self.chains: list[list] = []
+        self.named: dict[int, str] = {}
         self.other = 0
         self.surface = Surface()
         self.refs = TsRefs()
@@ -138,6 +143,8 @@ class _Records(Binds):
         obj = fn.child_by_field_name("object") if fn is not None else None
         if fn is None or fn.type != "member_expression" or obj is None:
             self.other += 1
+            if fn is not None and not is_new and len(self.chains) < orm_walk.MAX_CHAINS:
+                self.chains.extend(orm_walk.opaque(fn, scope, cls, line))
             return
         prop = text(fn.child_by_field_name("property"))
         if obj.type == "this" and cls is not None:
@@ -157,8 +164,9 @@ def _def_of(node, in_class: str | None, alias: str | None) -> tuple[str | None, 
         return _ident(node.child_by_field_name("name")), "function"
     if t in _EXPRS:
         return alias, ("method" if in_class is not None and alias else "function")
-    if t in _CLASSES:
-        return _ident(node.child_by_field_name("name")), "class"
+    if t in _CLASSES:  # a class expression takes the name it is exported under
+        name = _ident(node.child_by_field_name("name"))
+        return name or (alias if t == "class" else None), "class"
     if t == "method_definition" and in_class is not None:
         return _ident(node.child_by_field_name("name")), "method"
     return None, ""
@@ -243,6 +251,7 @@ def walk(tree) -> dict:
             exported = module_export(node)
             if exported:
                 rec.exports.append(["default", "", exported])
+            rec.commonjs(node)
         elif t == "public_field_definition":
             rec.types.extend(orm_walk.field_types(node, in_class, scope))
             value = node.child_by_field_name("value")
@@ -256,5 +265,5 @@ def walk(tree) -> dict:
         elif t == "class_body" and in_class is not None:
             rec.surface.class_body(node, in_class)
         member_of = in_class if t == "class_body" else None  # members of a named class
-        stack.extend((c, qual, member_of, cls, None) for c in reversed(kids))
+        stack.extend((c, qual, member_of, cls, rec.named.pop(c.id, None)) for c in reversed(kids))
     return rec.result()

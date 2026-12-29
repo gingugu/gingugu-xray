@@ -24,6 +24,7 @@ Records (lists, so a JSON round trip is the identity; lines are 1-based):
   factories: ``factory_records``.
 - ifaces, arities: interface declarations and method arities (``go_symbols_iface``).
 - embeds: `[struct, qualifier, name]` per embedded field (`go_promote`).
+- chains, deeps: ``x.f.m()`` and ``x.a.b.m()`` on a bare name (``go_symbols_orm_walk``).
 - refs, params: values used as values and function parameters (``go_symbols_refs``).
 """
 
@@ -57,7 +58,7 @@ class _Walk:
         self.out: dict[str, list] = {
             k: []
             for k in ("binds", "defs", "calls", "types", "results", "fields", "chains")
-            + ("ifaces", "arities", "embeds", "kcalls", "ifres", "rets", "lits")
+            + ("ifaces", "arities", "embeds", "kcalls", "ifres", "rets", "lits", "deeps")
         }
         self.other = 0
         self.refs = GoRefs()
@@ -154,6 +155,9 @@ class _Walk:
                 else None
             )
             self.kcall(fn, scope, node)
+            far = orm_walk.deep(fn, scope, _line(node)) if got is None and fn is not None else None
+            if far is not None and scope is not None and len(self.out["deeps"]) < orm_walk.MAX_RECS:
+                self.out["deeps"].append(far)
             if (
                 got is not None
                 and fn.type == "selector_expression"

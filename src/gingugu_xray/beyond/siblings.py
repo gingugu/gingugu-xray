@@ -15,7 +15,8 @@ provider only when all of these hold:
   which one is real is not X-ray's to guess.
 
 Siblings are the checkouts directly inside the folders ``repo_id.roots`` lists
-and inside their group folders. Nothing installed is read.
+and inside their group folders. The copy a repo has *installed* is asked for
+first (``beyond/installed.py``); this rule is for what is not installed.
 """
 
 from __future__ import annotations
@@ -33,6 +34,10 @@ MAX_GROUPS = 64  # group folders looked into per search root
 MAX_MANIFEST_BYTES = 256_000
 MAX_MANIFESTS = 24  # manifest files read at one root (requirements*.txt can be many)
 MANIFESTS = dep_scan.MANIFESTS  # the root-level files that declare dependencies
+MAX_MANIFEST_FOLDERS = 64  # folders one level down looked into for a manifest
+_NOT_OURS = frozenset(
+    {"node_modules", "vendor", "venv", "dist", "build", "target", "site-packages"}
+)
 _FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -69,16 +74,89 @@ def any_file(*spots: Path) -> bool:
         return False
 
 
-def declared(root: Path) -> list[dep_scan.Declared]:
-    """Every dependency the manifests at ``root`` declare."""
+def declared(root: Path, own: bool = True) -> list[dep_scan.Declared]:
+    """Every dependency the manifests at ``root`` declare, those one folder down
+    (a repo often keeps a manifest in ``ui/`` or ``backend/``) and each
+    ``package.json`` further below (``nested_packages``). Each row's ``path`` says
+    where its manifest sits."""
     found: dict[str, bytes] = {}
+    folders = [root]
     for child in repo_id.entries(root):
-        if len(found) >= MAX_MANIFESTS:
-            break
-        if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
-            if (data := read(child)) is not None:
-                found[child.name] = data
-    return dep_scan.declared(found)
+        name = child.name
+        if any(fnmatch.fnmatch(name, pattern) for pattern in MANIFESTS):
+            if len(found) < MAX_MANIFESTS and (data := read(child)) is not None:
+                found[name] = data
+        elif len(folders) <= MAX_MANIFEST_FOLDERS and _plain_folder(child):
+            folders.append(child)
+    for folder in folders[1:]:
+        for child in repo_id.entries(folder):
+            if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
+                if (data := read(child)) is not None:
+                    found[f"{folder.name}/{child.name}"] = data
+    for path, data in nested_packages(root).items():
+        found.setdefault(path, data)
+    return dep_scan.declared(found) + (_also(root) if own else [])
+
+
+def _also(root: Path) -> list[dep_scan.Declared]:
+    """What a language's reader adds to the manifests' own list (a Go ``replace``)."""
+    from . import READERS
+
+    rows: list[dep_scan.Declared] = []
+    for reader in READERS:
+        try:
+            rows += getattr(reader, "also_declared", lambda _root: ())(root)
+        except Exception:  # noqa: BLE001 - a manifest that trips a reader declares nothing more
+            continue
+    return rows
+
+
+MAX_NESTED = 50  # package.json files read below the root
+MAX_NESTED_DEPTH = 3  # folders down: ui/, packages/x/, apps/web/client/
+_NOT_SOURCE = ("node_modules", "dist", "build", "vendor")
+
+
+def nested_packages(root: Path) -> dict[str, bytes]:
+    """``{path: bytes}`` of each ``package.json`` in a folder below ``root``.
+
+    A JS project often keeps its manifest beside its code, not at the repo root
+    (``ui/package.json``), and a monorepo has one per package. A dependency any
+    of them declares counts as declared by the checkout: the follower is not
+    told which file a call sits in, so the nearest manifest cannot be picked."""
+    found: dict[str, bytes] = {}
+    level = [(root, "")]
+    for _ in range(MAX_NESTED_DEPTH):
+        below = []
+        for folder, prefix in level:
+            for child in repo_id.entries(folder):
+                name = child.name
+                try:
+                    plain = child.is_dir() and not child.is_symlink()
+                except OSError:
+                    continue
+                if not plain or name.startswith(".") or name in _NOT_SOURCE:
+                    continue
+                rel = f"{prefix}{name}"
+                data = read(child / "package.json")
+                if data is not None and len(found) < MAX_NESTED:
+                    found[f"{rel}/package.json"] = data
+                below.append((child, f"{rel}/"))
+        level = below[:MAX_SIBLINGS]
+    return found
+
+
+def _plain_folder(child: Path) -> bool:
+    """A folder that may hold a manifest of the repo's own: not hidden, not a link,
+    not where dependencies or build output live."""
+    try:
+        return (
+            not child.name.startswith(".")
+            and child.name not in _NOT_OURS
+            and child.is_dir()
+            and not child.is_symlink()
+        )
+    except OSError:
+        return False
 
 
 class Siblings:

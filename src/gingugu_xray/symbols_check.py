@@ -136,9 +136,9 @@ def _is_direct(d: object) -> bool:
 
 
 def _is_entry(e: object) -> bool:
-    if not (isinstance(e, list) and len(e) == 11 and isinstance(e[2], str)):
+    if not (isinstance(e, list) and len(e) == 12 and isinstance(e[2], str)):
         return False
-    path, label, kind, line, handler, nodes, direct, inline, method, route, end = e
+    path, label, kind, line, handler, nodes, direct, inline, method, route, end, start = e
     return (
         sr.is_method(method)
         and sr.is_route(route)
@@ -147,6 +147,7 @@ def _is_entry(e: object) -> bool:
         and kind in cat.KINDS
         and _count(line)
         and _count(end)
+        and _count(start)
         and _qual(handler, module_ok=True)
         and isinstance(inline, bool)
         and isinstance(nodes, list)

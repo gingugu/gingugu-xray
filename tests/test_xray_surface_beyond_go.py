@@ -156,10 +156,7 @@ def _reaches(out: dict) -> dict[tuple[str, str], dict]:
 def test_a_call_into_a_sibling_module_carries_that_modules_sinks(app: Path):
     _lib(app)
     out = surface_tool.answer(str(app))
-    assert out["ok"] and out["beyond"]["followed"] == {
-        f"{LIB}/util": "lib-repo",
-        f"{LIB}/util/deep": "lib-repo",
-    }
+    assert out["ok"] and out["beyond"]["followed"] == {LIB: "lib-repo"}  # the module, once
     run = _reaches(out)[("os/exec.Command", "handle")]
     assert run["category"] == "exec" and run["path"] == "main.go"  # where the repo leaves itself
     assert run["beyond"] == {
@@ -217,7 +214,10 @@ def test_a_nested_module_is_not_the_parents_package(app: Path):
     """``util/deep`` with its own go.mod is another module: the parent does not hold it."""
     _lib(app, **{"util/deep/go.mod": _mod(f"{LIB}/util/deep")})
     out = surface_tool.answer(str(app))
-    assert f"{LIB}/util/deep" not in out["beyond"]["followed"]
+    assert out["beyond"]["not_followed"] == {
+        "github.com/ghost/nothing": 1,
+        f"{LIB}/util/deep": 1,  # counted under its own import path, not followed
+    }
     assert ("os.Remove", "quiet") not in _reaches(out)
 
 
@@ -282,11 +282,7 @@ def test_a_checkout_with_two_languages_follows_both(app: Path):
     }
     _repo(app.parent / "helper-repo", helper)
     out = surface_tool.answer(str(app))
-    assert out["beyond"]["followed"] == {
-        f"{LIB}/util": "lib-repo",
-        f"{LIB}/util/deep": "lib-repo",
-        "helper_pkg": "helper-repo",
-    }
+    assert out["beyond"]["followed"] == {LIB: "lib-repo", "helper_pkg": "helper-repo"}
     reached = {(r["sink"], r["symbol"]) for e in out["entries"] for r in e["reach"]}
     assert {("subprocess.run", "handle"), ("os/exec.Command", "handle")} <= reached
 

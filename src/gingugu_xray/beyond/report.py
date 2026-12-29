@@ -21,13 +21,15 @@ ELSEWHERE = "(in another checkout)"  # a name `names` mode will not print
 class Beyond:
     sinks: list[Sink] = field(default_factory=list)
     notes: dict[Sink, dict] = field(default_factory=dict)  # the sink -> where it really is
-    followed: dict[str, str] = field(default_factory=dict)  # package -> sibling folder
+    followed: dict[str, str] = field(default_factory=dict)  # package -> what was read for it
     not_followed: dict[str, int] = field(default_factory=dict)  # package not read -> calls
     unresolved: dict[str, int] = field(default_factory=dict)  # read, name not a definition
     capped: int = 0  # calls whose sinks were cut to MAX_PER_CALL
     far: set[str] = field(default_factory=set)  # packages only a sibling names, never this repo
     depth: int = 0  # how many packages deep the follow went
     per_call: int = 0  # the sinks kept for one followed call
+    deferred: int = 0  # installed copies not read yet: the map's build budget was spent
+    partial: int = 0  # installed copies read with some files left out (links, oversized)
 
     def _near(self, counts: dict, hide: bool) -> dict:
         """``counts`` as it may be shown: under ``names`` a package this repo never
@@ -53,6 +55,8 @@ class Beyond:
             "not_followed_packages": len(self.not_followed),
             "unresolved": ranked(self._near(self.unresolved, hide)),
             "capped": self.capped,
+            "deferred": self.deferred,
+            "partial": self.partial,
             "depth": self.depth,
             "per_call": self.per_call,
         }
@@ -68,9 +72,11 @@ def text(summary: dict, show) -> str:
     """One line for the map's text: what was followed and what was not."""
     parts = []
     if summary["followed"]:
-        names = ", ".join(f"{show(p)} (in {show(r)})" for p, r in summary["followed"].items())
+        rows = list(summary["followed"].items())
+        names = ", ".join(f"{show(p)} (in {show(r)})" for p, r in rows[:SHOWN])
+        names += f", +{len(rows) - SHOWN} more" if len(rows) > SHOWN else ""
         parts.append(
-            f"Calls into other packages followed into their checkout, "
+            f"Calls into other packages followed into their source, "
             f"up to {summary['depth']} packages deep: {names}."
         )
     if summary["not_followed"]:
@@ -88,5 +94,15 @@ def text(summary: dict, show) -> str:
         parts.append(
             f"{summary['capped']} followed calls reach more sinks than "
             f"the {summary['per_call']} kept."
+        )
+    if summary.get("partial"):
+        parts.append(
+            f"{summary['partial']} installed packages were read with some files left out "
+            "(links, oversized files): what those hold is not in the map."
+        )
+    if summary.get("deferred"):
+        parts.append(
+            f"{summary['deferred']} installed packages were not read yet (their graphs are "
+            "built and cached a few at a time): ask again for the rest."
         )
     return " ".join(parts)

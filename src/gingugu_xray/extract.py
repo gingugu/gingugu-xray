@@ -60,8 +60,11 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # 25: Go, TS/JS and Terraform hand over calls out and aliases; Terraform Lambdas and module
 # blocks are definitions and surface entries (line numbers in the Terraform parse).
 # 26: an inline entry keeps its callback's last line; Terraform specs carry no credentials.
-# 27: Rust files are read (rust adapter), with its calls out and aliases.
-EXTRACTOR_VERSION: int = 27
+# 27: values from another package are traced through fields, results and chains in Python,
+# Go and TS/JS (new walk records), and each linker writes what its checkout shows of them.
+# 28: an inline entry keeps its callback's first line too.
+# 29: Rust files are read (rust adapter), with its calls out and aliases.
+EXTRACTOR_VERSION: int = 29
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 
@@ -199,11 +202,23 @@ def extract(
     root = toplevel(path)
     sha = None if ref is None else resolve_commit(root, ref)
     sources, manifests, skipped = _scan(root, sha)
-    out = Extraction(
-        root=str(root),
-        commit=commit(root) if sha is None else sha,
-        fingerprint=_fingerprint(sources, manifests, skipped),
-    )
+    head = commit(root) if sha is None else sha
+    return extract_sources(str(root), sources, manifests, skipped, parse_cache, retain, head)
+
+
+def extract_sources(
+    root: str,
+    sources: dict[str, bytes],
+    manifests: dict[str, bytes],
+    skipped: list[tuple[str, str]],
+    parse_cache: str | Path | None = None,
+    retain: Callable[[_pc.Raws, _pc.Raws], _pc.Raws] | None = None,
+    head: str | None = None,
+) -> Extraction:
+    """The graph of sources already read and vetted: ``extract`` for a checkout
+    (through git), ``plain_tree`` for a directory that is no checkout. Nothing here
+    touches the disk but the parse cache."""
+    out = Extraction(root=root, commit=head, fingerprint=_fingerprint(sources, manifests, skipped))
     seen: set[str] = set()
     before = _pc.load(parse_cache, EXTRACTOR_VERSION) if parse_cache else {}
     after: _pc.Raws = {}

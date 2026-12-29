@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other packages you have checked out beside the repo (Python, Go, Rust, TypeScript and JavaScript, Terraform modules)
+- **Surface**: entry points (routes, handlers, commands, the Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside the dependencies your repo has installed or checked out beside it (Python, Go, Rust, TypeScript and JavaScript, Terraform modules)
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
@@ -124,6 +124,8 @@ graph LR
 │       ├── host.py       # The one door to gingugu
 │       ├── scan.py       # Lists and reads a checkout's files
 │       ├── safe_git.py   # Runs git so a checkout's config runs no command
+│       ├── plain_tree.py # Reads an installed package as a plain directory
+│       ├── beyond/       # Following a call into a dependency: one reader per language
 │       ├── extract.py    # Builds the import graph
 │       ├── symbols*.py   # Definitions, calls and call resolution
 │       ├── surface*.py   # Entry points and the sinks they reach
@@ -149,8 +151,8 @@ MEMORY_XRAY_REPOS=~/code:~/work # Folders searched for sibling checkouts (path-s
 MEMORY_XRAY_MAP=off            # Turn the read hook off: map, history, surface and per-file notes
 MEMORY_XRAY_HISTORY=off        # Silence the history note
 MEMORY_XRAY_SURFACE=off        # Silence the surface note
-MEMORY_XRAY_BEYOND=off         # Keep the surface map inside the repo: do not follow calls into sibling checkouts
-MEMORY_XRAY_BEYOND=names       # Follow, but keep each sibling's folder, file and line out of the answer
+MEMORY_XRAY_BEYOND=off         # Keep the surface map inside the repo: read no installed dependency and no sibling checkout
+MEMORY_XRAY_BEYOND=names       # Follow, but print no other package's name, version, folder, file or line
 MEMORY_XRAY_TRIPWIRE=off       # Turn the edit hooks off: the stop before a blind edit, the note after, shell-write detection, test-run recording
 MEMORY_XRAY_ROUTES=off         # Turn the route map off
 MEMORY_XRAY_TABLES=off         # Turn the table map off
@@ -187,7 +189,9 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
 - Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified. A checkout whose config points its working tree at another directory is refused
-- `surface` also reads the sibling checkouts your repo declares as dependencies, as untrusted as any other checkout, and names them (folder, file, line) in its answer; `MEMORY_XRAY_BEYOND=off` keeps it inside the repo
+- `surface` also reads your repo's installed dependencies (its own virtualenv, `node_modules`, `vendor/` or Go's module cache, Cargo's registry or a vendored crate, `.terraform/modules`) as source files: nothing in them is imported or run, inside a package no symbolic link is followed (a linked package folder, such as `npm link`, is read only when it is a checkout beside your repo), and no tool of your repo (`pip`, `npm`, `go`, `cargo`, `terraform`) is run to find them
+- For a dependency that is not installed, `surface` reads a sibling checkout that is that project, as untrusted as any other checkout. The answer names what was read (package, file, line): `MEMORY_XRAY_BEYOND=names` keeps every other package's name and path out of it, and `=off` reads none of it
+- A Terraform module source is never stored or shown with credentials
 - No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
 - State lives outside the repo, and every cache is treated as untrusted input
   when read back
@@ -210,11 +214,16 @@ The package has no infrastructure to deploy. Its parts:
    - A `MEMORY_XRAY_*` switch is set to `off` in your environment
    - Unset it, or set it to `on`
 
-2. **`links`, `variants` or `surface` finds no other checkouts**
+2. **The first `surface` on a repo is slow, or says packages were deferred**
+   - It is reading your installed dependencies' source once; their graphs are cached, so the next map is fast
+   - A map spends a bounded time on that and builds the rest next time: ask again
+   - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo
+
+3. **`links`, `variants` or `surface` finds no other checkouts**
    - X-ray only searches a few common folders under your home directory
    - List the folders that hold your checkouts in `MEMORY_XRAY_REPOS`
 
-3. **No scar tissue, snapshots or `code_xray` tool**
+4. **No scar tissue, snapshots or `code_xray` tool**
    - Those need a brain
    - Install gingugu; it brings this package with it
 

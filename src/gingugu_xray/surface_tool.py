@@ -14,6 +14,8 @@ handler, the proxy and ``gingugu xray``, like ``table_tool``.
 
 from __future__ import annotations
 
+import re
+
 from . import hook_common, local, surface, surface_beyond, table_map
 from . import surface_orm as orm
 from . import surface_route as sr
@@ -24,6 +26,9 @@ from .symbols import label
 from .symbols_model import link_failed
 
 ACTIONS = ("surface",)
+# A path inside another package is printed only when it reads as one: its author chose it,
+# and words with spaces in a file name are words to whoever reads the answer.
+_PLAIN_PATH = re.compile(r"[A-Za-z0-9_@+.\-/\[\]()]{1,300}")
 MAX_LIMIT = 200
 MAX_REACH = 20  # per entry in the answer; the total is always whole
 SHOWN = 3  # per entry in the text
@@ -49,10 +54,11 @@ CAVEAT = (
     "the symbol graph's capped calls and none are linked): one of them runs, not "
     "necessarily this one. An interface from outside the repo (a library's, like an ORM "
     "engine) is not followed yet. Test files are left out. A sink marked 'beyond' is "
-    "reached inside another package, read from the sibling checkout that provides it "
+    "reached inside another package, read from the copy the repo has installed "
+    "(virtualenv, node_modules, Go vendor or module cache, .terraform/modules) or, "
+    "when it is not installed, from the one sibling checkout that is that project "
     "(Python, Go, Rust, TS/JS, Terraform module sources; up to 3 packages deep; only a "
-    "dependency the calling checkout declares, "
-    "and only when exactly one sibling checkout is that project): the path and line "
+    "dependency the calling checkout declares): the path and line "
     "shown are where this repo calls out, the note says where the sink is and which "
     "checkouts the path goes through. 'not_followed' counts calls into packages that "
     "were not read at all, at any level; 'unresolved' counts calls into a package that "
@@ -88,7 +94,7 @@ def _beyond(note: dict) -> dict:
         **note,
         "call": _safe(note["call"]),
         "repo": _safe(note["repo"]),
-        "path": _safe(note["path"]),
+        "path": _safe(note["path"]) if _PLAIN_PATH.fullmatch(note["path"]) else "(path not shown)",
         "through": [_safe(r) for r in note["through"]],
     }
 
