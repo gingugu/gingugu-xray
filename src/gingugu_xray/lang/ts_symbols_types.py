@@ -161,6 +161,11 @@ def path_of(node) -> tuple[str, str] | None:
                 return None
             segs.append(text(prop))
             cur = cur.child_by_field_name("object")
+        elif t == "new_expression":  # `new X().m()`: an instance, as a call's result is
+            ctor = cur.child_by_field_name("constructor")
+            if ctor is None or ctor.type != "identifier" or not text(ctor).isidentifier():
+                return None
+            return (text(ctor) + "()", ".".join(reversed(segs))) if segs else None
         elif t in ("this", "identifier"):
             return (text(cur), ".".join(reversed(segs))) if segs else None
         else:

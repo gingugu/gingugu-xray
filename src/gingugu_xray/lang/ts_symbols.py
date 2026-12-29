@@ -12,10 +12,11 @@ a lower bound.
 
 from __future__ import annotations
 
+from .. import surface_catalog as cat
 from .. import surface_link
 from ..symbols import MODULE, Symbols
 from ..symbols_virtual import record
-from . import factory_link, ts_flow, ts_symbols_fields
+from . import factory_link, ts_flow, ts_leave, ts_out, ts_symbols_fields
 from .ts_dispatch import TsDispatch
 from .ts_exports import EXT, Modules
 from .ts_mount_values import Values
@@ -52,6 +53,7 @@ class _Linker:
         self._alts: dict[tuple[str, str, str], list[tuple]] = {}  # a name's differing types
         self.orm = TsOrm(self)  # typed ORM and DB-client receivers
         self.disp = TsDispatch(self)  # calls on interfaces and abstract classes
+        self.leaving = ts_out.TsOuts(self)  # calls that land in a package (beyond)
 
     def _defs(self, path: str) -> dict:
         return self.out.defs.get(path, {})
@@ -245,6 +247,9 @@ class _Linker:
                 node = target[1:] if isinstance(target, tuple) else None
                 ext = None if node else self.orm.name(rel, rec) or self._ext_name(rel, rec)
                 col.call(rel, rec, node, ext)
+                if node is None and not (ext and cat.sink("typescript", ext)):
+                    if (left := self.leaving.call(rel, rec)) is not None:
+                        col.leave(rel, rec, *left)
                 if target == EXT:
                     out.external += 1
                 elif target is None:
@@ -268,12 +273,15 @@ class _Linker:
                     record(out, rel, rec[0], rec[3].partition(".")[2], impls)
                 if hit is not None or name is not None:
                     col.call(rel, rec, hit[1:] if hit else None, name)
+                elif (left := self.leaving.chain(rel, rec)) is not None:
+                    col.leave(rel, rec, *left)
             start = len(col.entries)
             col.close(rel, resolve, values)
             factory_link.attach(col, start, wrappers)
         col.finish()
         ts_flow.link(self, out, EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = ts_leave.aliases(self)
         return out
 
 

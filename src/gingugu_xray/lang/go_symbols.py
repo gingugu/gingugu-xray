@@ -20,16 +20,16 @@ links it to the implementing methods, in ``Symbols.virtual``.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from .. import surface_link
 from ..symbols import Symbols
 from ..symbols_virtual import record
 from ..symbols_walk import MODULE
-from . import factory_link, go_flow
+from . import factory_link, go_flow, go_imports
 from .go_dispatch import GoDispatch
 from .go_symbols_orm import GoOrm
+from .go_symbols_out import GoOuts
 from .go_symbols_value import value_resolver
 from .go_testonly import TestOnly
 
@@ -39,17 +39,8 @@ _BUILTINS = frozenset(
     "complex real imag string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 "
     "uintptr byte rune float32 float64 complex64 complex128 bool error any".split()
 )
-_VERSION = re.compile(r"v\d+")
-
 Key = tuple[str, bool]  # (import path or "/dir", external-test package)
 Ty = tuple[Key, str] | str | None  # a named type, _EXT, or unknown
-
-
-def _default_name(path: str) -> str:
-    """What an import is called when no alias and no in-repo clause says: the last
-    segment, past a ``/vN`` major-version suffix."""
-    parts = path.split("/")
-    return parts[-2] if len(parts) > 1 and _VERSION.fullmatch(parts[-1]) else parts[-1]
 
 
 class _Linker:
@@ -79,6 +70,7 @@ class _Linker:
         self._index()
         self.orm = GoOrm(self)  # typed database-client receivers
         self.disp = GoDispatch(self)  # calls on repo interfaces
+        self.outs = GoOuts(self)  # calls that land in another module (beyond)
 
     def _index(self) -> None:
         for rel, r in self.raws.items():
@@ -105,12 +97,9 @@ class _Linker:
                 self.by_path[k[0]] = k
                 self.clause.setdefault(k[0], r["pkg"])
         for rel, r in self.raws.items():
-            names = {}
-            for alias, path in r["binds"]:
-                if alias in ("_", "."):
-                    continue
-                names[alias or self.clause.get(path) or _default_name(path)] = path
-            self.imports[rel] = names
+            own = self.key[rel]
+            taken = {*self.defs.get(own, ()), *self.pvars.get(own, ())}
+            self.imports[rel] = go_imports.names(r, self.clause, taken)
 
     # --- lookup -----------------------------------------------------------------------
 
@@ -243,7 +232,9 @@ class _Linker:
                 target = self._call(rel, rec)
                 node = target if isinstance(target, tuple) else None
                 ext = self._ext_name(rel, rec) if target == _EXT else None
-                col.call(rel, rec, node, ext or (self.orm.name(rel, rec) if not node else None))
+                named = ext or (self.orm.name(rel, rec) if not node else None)
+                col.call(rel, rec, node, named)
+                self.outs.call(col, rel, rec, node, ext, named)
                 if target == _EXT:
                     out.external += 1
                 elif target is None:
@@ -264,15 +255,19 @@ class _Linker:
                         out.edges[edge] = out.edges.get(edge, 0) + 1
                 if (name := self.orm.chain(rel, rec)) is not None:
                     col.call(rel, [rec[0], "a", rec[2], rec[3], rec[4]], None, name)
+                self.outs.chain(col, rel, rec, name)
             for rec in r.get("kcalls", ()):  # f(..).m(..).n(..): typed by each step's result
                 if (name := self.orm.kcall(rel, rec)) is not None:
                     col.call(rel, [rec[0], "a", rec[2], rec[3], rec[4]], None, name)
+                self.outs.kcall(col, rel, rec, name)
+            self.outs.deeps(col, rel, r)
             start = len(col.entries)
             col.close(rel, resolve, value)
             factory_link.attach(col, start, wrappers)
         col.finish()
         go_flow.link(self, out, _EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = self.outs.aliases()
         TestOnly(self).prune(out)  # no dispatch to a double only tests build
         return out
 

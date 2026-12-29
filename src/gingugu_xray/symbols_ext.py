@@ -146,7 +146,12 @@ class ExtTypes:
             recv = self.resolve(rel, scope, [None, None, "n", x, ""])
             return self._call_of(recv, "__call__")
         if form == "d":  # the field ``y`` of variable ``x`` (a chain hop)
-            return self._field(self.var_type(rel, scope, x, types, binds, depth + 1), y)
+            holder = (
+                self.this(rel, scope)
+                if x in ("self", "cls")
+                else self.var_type(rel, scope, x, types, binds, depth + 1)
+            )
+            return self._field(holder, y)
         if form in ("s", "t"):  # ``self.x()`` / ``self.x.y()``: ``x`` is a field of the class
             return self._on_self(rel, scope, form, x, y)
         fn = L._name(rel, scope, x, binds)
@@ -168,6 +173,14 @@ class ExtTypes:
                         return self.resolve(p, q, rec)
                 return None
             return self._call_of(recv, y)
+        return None
+
+    def this(self, rel: str, scope: str) -> Type | None:
+        """The class ``self`` means in ``scope``: the innermost one enclosing it."""
+        defs, parts = self.L._defs(rel), scope.split(".")
+        for i in range(len(parts) - 1, 0, -1):
+            if defs.get(".".join(parts[:i]), ("",))[0] == "class":
+                return ("sym", rel, ".".join(parts[:i]))
         return None
 
     def _on_self(self, rel: str, scope: str, form: str, x: str, y: str) -> Type | None:

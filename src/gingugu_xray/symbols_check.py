@@ -7,6 +7,7 @@ rule, bounded numbers.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 
 from . import surface_catalog as cat
@@ -135,9 +136,9 @@ def _is_direct(d: object) -> bool:
 
 
 def _is_entry(e: object) -> bool:
-    if not (isinstance(e, list) and len(e) == 10 and isinstance(e[2], str)):
+    if not (isinstance(e, list) and len(e) == 12 and isinstance(e[2], str)):
         return False
-    path, label, kind, line, handler, nodes, direct, inline, method, route = e
+    path, label, kind, line, handler, nodes, direct, inline, method, route, end, start = e
     return (
         sr.is_method(method)
         and sr.is_route(route)
@@ -145,12 +146,45 @@ def _is_entry(e: object) -> bool:
         and cat.is_label(label)
         and kind in cat.KINDS
         and _count(line)
+        and _count(end)
+        and _count(start)
         and _qual(handler, module_ok=True)
         and isinstance(inline, bool)
         and isinstance(nodes, list)
         and all(_is_node(n) for n in nodes)
         and isinstance(direct, list)
         and all(_is_direct(d) for d in direct)
+    )
+
+
+# An import in any language, or a Terraform module source (``../x``, ``git::https://h/o/r.git//d?ref=v1``).
+_SPEC = re.compile(r"[A-Za-z0-9_@.][A-Za-z0-9_.@/+~:?=&%-]{0,299}")
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")  # "" or a dotted name
+
+
+def _is_out(o: object) -> bool:
+    return (
+        isinstance(o, list)
+        and len(o) == 5
+        and is_valid_path(o[0])
+        and _qual(o[1], module_ok=True)
+        and isinstance(o[2], str)
+        and _SPEC.fullmatch(o[2]) is not None
+        and isinstance(o[3], str)
+        and len(o[3]) <= 200
+        and _ITEM.fullmatch(o[3]) is not None
+        and _count(o[4])
+    )
+
+
+def _is_alias(a: object) -> bool:
+    return (
+        isinstance(a, list)
+        and len(a) == 4
+        and is_valid_path(a[0])
+        and _qual(a[1])
+        and is_valid_path(a[2])
+        and _qual(a[3])
     )
 
 
@@ -164,5 +198,7 @@ def _use_ok(data: dict) -> bool:
         ("virtual", _is_edge),
         ("capped", _is_capped),
         ("mapped", _is_edge),
+        ("outs", _is_out),
+        ("aliases", _is_alias),
     )
     return all(isinstance(data[k], list) and all(map(f, data[k])) for k, f in checks)

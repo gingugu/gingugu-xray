@@ -18,14 +18,17 @@ Per file: ``file`` before the file's calls, ``call`` for each, ``close`` after.
 
 from __future__ import annotations
 
+import builtins
+import re
 from collections.abc import Callable
 from dataclasses import replace
 
+from . import dep_scan
 from . import surface_catalog as cat
 from . import surface_const_py as const
 from . import surface_mounts as sm
 from . import surface_route as sr
-from .symbols_model import Entry, Node, Sink
+from .symbols_model import Entry, Node, Out, Sink
 from .symbols_walk import MODULE
 from .validate import is_valid_path
 
@@ -34,6 +37,9 @@ Resolve = Callable[[list], Node | None]  # a call-shaped record -> (path, qual) 
 # "n" a name, "a" x.y, "m" a dotted module (Django include), "r" a module specifier.
 Value = Callable[[str, str, str, str, str], "sm.Ref | None"]
 MAX_PER_FILE = 2000  # entry and mount records linked per file
+MAX_OUTS = 20000  # calls into other packages kept for one language's graph
+_SPEC = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_.@/+~-]{0,299}")
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
 
 
 def _is_nest(e: Entry) -> bool:
@@ -54,6 +60,7 @@ class Collector:
     ) -> None:
         self.lang, self.defs, self.file_route = lang, defs, file_route
         self.sinks: list[Sink] = []
+        self.outs: list[Out] = []
         self.entries: list[Entry] = []
         self._recs: list[list] = []
         self._spans: dict[str, list[tuple[int, int, set, list]]] = {}  # scope -> inline spans
@@ -93,6 +100,20 @@ class Collector:
                 span[2].add(node)
         elif ext is not None and cat.sink(self.lang, ext) is not None:
             self._sink(rel, rec[0], ext, rec[4])
+        elif ext is not None and self.lang == "python":
+            self.leave(rel, rec, ext, "")  # Python's ext is the whole dotted target
+
+    def leave(self, rel: str, rec: list, spec: str, name: str) -> None:
+        """A call the linker knows lands in another package: ``spec`` is the import
+        as the language writes it, ``name`` the item taken from it (``beyond``).
+        Kept only when ``spec`` names a package - not the standard library, a
+        builtin or a relative import - so the package may be followed or counted."""
+        if len(self.outs) >= MAX_OUTS or dep_scan.import_package(self.lang, spec) is None:
+            return
+        if self.lang == "python" and (hasattr(builtins, spec.partition(".")[0]) or "__" in spec):
+            return  # dict.fromkeys, int.from_bytes, __doc__.x: no package at all
+        if _SPEC.fullmatch(spec) and _ITEM.fullmatch(name) and len(name) <= 200:
+            self.outs.append((rel, rec[0], spec, name, rec[4]))
 
     def close(
         self,
@@ -121,7 +142,9 @@ class Collector:
             if form == "i":
                 span = next(s for s in spans[scope] if (s[0], s[1]) == (start, end))
                 nodes, direct = tuple(sorted(span[2])), tuple(sorted(set(span[3])))
-                e = Entry(rel, label, kind, line, scope, nodes, direct, True, method, route)
+                e = Entry(
+                    rel, label, kind, line, scope, nodes, direct, True, method, route, end, start
+                )
             else:
                 if form == "d":
                     node = (rel, x) if x in self.defs.get(rel, {}) else None

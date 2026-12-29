@@ -22,7 +22,15 @@ from __future__ import annotations
 
 import builtins
 
-from . import surface_link, symbols_ext, symbols_flow, symbols_sqlc, symbols_value
+from . import (
+    surface_link,
+    symbols_alias,
+    symbols_ext,
+    symbols_flow,
+    symbols_out,
+    symbols_sqlc,
+    symbols_value,
+)
 from .resolve import ModuleIndex, _from_base
 from .symbols_const import Consts
 from .symbols_dispatch import Dispatch
@@ -207,6 +215,8 @@ class _Linker:
                         _EXT  # a method of a typed external class: an ORM sink, counted external
                     )
                 col.call(rel, rec, node, ext)
+                if target is None and (far := symbols_out.member(self, rel, rec, types, binds)):
+                    col.leave(rel, rec, *far)  # a method on a value from another package
                 if (impls := self.disp.call(rel, rec, types, binds)) is not None:
                     record(out, rel, rec[0], rec[3].rpartition(".")[2], impls)
                 if target == _EXT:
@@ -233,7 +243,8 @@ class _Linker:
             col.close(rel, resolve, value, self.consts.of(rel), self._methods)
         col.finish()
         symbols_flow.link(self, out, _EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = symbols_alias.build(self)
         out.sqlc = symbols_sqlc.link(self)
         return out
 
@@ -277,4 +288,6 @@ def merge(a: Symbols, b: Symbols) -> Symbols:
         },
         capped=a.capped + [c for c in b.capped if is_valid_path(c[0])],
         failed=tuple(sorted({*a.failed, *b.failed})),
+        outs=a.outs + [o for o in b.outs if is_valid_path(o[0])],
+        aliases={**a.aliases, **{k: v for k, v in b.aliases.items() if is_valid_path(k[0])}},
     )

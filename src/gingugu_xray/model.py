@@ -46,3 +46,6 @@ class LangResult:
     parse_errors: list[str] = field(default_factory=list)
     skipped: list[tuple[str, str]] = field(default_factory=list)
     symbols: Symbols = field(default_factory=Symbols)  # client-side only, never in a payload
+    # What an adapter could not finish alone: settled once every language has landed
+    # (Terraform's Lambda handlers are definitions in another language's graph).
+    deferred: list = field(default_factory=list)

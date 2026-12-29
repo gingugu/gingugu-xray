@@ -7,7 +7,8 @@ where it is stored and read back. Update when that path changes. -->
 
 - A git checkout on the caller's disk: tracked files, the working tree, and `git log`. A past commit is read straight from git objects; nothing is checked out.
 - Manifests and lockfiles (`pyproject.toml`, `package.json`, `tsconfig.json`, `go.mod`, `uv.lock`, `go.sum` and the like).
-- Sibling checkouts, for `links`, `variants` and `docs`, found under `MEMORY_XRAY_REPOS` or a few common folders under the home directory.
+- The analysed repo's installed dependencies, for `surface`: its own virtualenv, `node_modules`, `vendor/` or Go's module cache, `.terraform/modules`. Read as data; nothing is run or imported.
+- Sibling checkouts, for `links`, `variants`, `docs` and `surface`, found under `MEMORY_XRAY_REPOS` or a few common folders under the home directory.
 - Hook payloads from an editor session (the tool call being made and its session id).
 - With gingugu: memories that name a file (scar tissue) and board posts that name a range, both through `host`.
 
@@ -17,7 +18,8 @@ where it is stored and read back. Update when that path changes. -->
 2. The adapter for each file's language parses it into JSON-safe records; `parse_cache` reuses records for bytes it has seen.
 3. `extract` resolves imports into edges and marks tests and entry points; `rank` scores what the code leans on.
 4. `symbols` and the language linkers resolve calls into a call graph, following callbacks, stored values, typed chains and interface dispatch where the target is knowable.
-5. A map or tool reads those graphs and answers one question. `summary` can cut any answer down to its totals and headline (gingugu's `summary=True`; the command has no such option).
+   Terraform's Lambdas and module blocks are settled last, once every language has linked: a handler is a definition in another language's graph (`terraform_surface.settle`).
+6. A map or tool reads those graphs and answers one question. `summary` can cut any answer down to its totals and headline (gingugu's `summary=True`; the command has no such option).
 
 ## Storage and Retrieval
 

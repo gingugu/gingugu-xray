@@ -11,7 +11,7 @@ Update when a feature ships, gets blocked, or is descoped. -->
 | `history` | Hotspots, and files that change together without importing each other |
 | `blindspots` | Imported source that no test reaches |
 | `unused` | Definitions nothing calls: dead, tests only, or possibly external |
-| `surface` | Entry points and the sinks they may reach |
+| `surface` | Entry points (routes, handlers, commands, Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside the repo's dependencies: the copy it has installed, else the one sibling checkout that is that project (Python, Go, TS/JS, Terraform module sources; up to 3 deep). Calls it could not follow are counted |
 | `routes` | HTTP routes and the clients that call them |
 | `tables` | Database tables and the code that uses, defines or drops them |
 | `env` | Environment variables: where each is read and where it is set |
@@ -33,4 +33,4 @@ With gingugu the same answers, except `score`, are `code_xray` actions. `code_xr
 ## Blocked or Descoped
 
 - **Standalone has no scar tissue, no snapshots, no MCP tool and no hooks.** Each needs a brain; install gingugu for them. `score` is empty standalone too, since only the hooks record predictions and test runs.
-- **Installed packages are not read into.** A call that lands in a dependency is an external call, so reach stops there.
+- **Installed packages are read only by `surface`, and only as source.** A call that lands in a dependency is followed into the copy the repo has installed (virtualenv, `node_modules`, Go cache or `vendor/`, `.terraform/modules`), else into the one sibling checkout that is that project; a compiled extension has no source to read, and a call that cannot be followed is counted. `links`, `variants` and `docs` read sibling checkouts; no other map reads a dependency's code.

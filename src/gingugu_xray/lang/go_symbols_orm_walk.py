@@ -3,13 +3,16 @@
 - ``fields``: ``[struct, field, qualifier, name]`` - a struct field typed ``*q.T`` / ``q.T``
   (``db *sql.DB``): so ``d.db.QueryContext(...)`` through a receiver ``d`` can be typed.
 - ``chains``: ``[scope, "f", x, "f.m", line]`` - a call ``x.f.m()`` on a bare name.
+- ``deeps``: ``[scope, "d", x, "a.b.m", line]`` - a call ``x.a.b.m()``: three to
+  ``MAX_DEEP`` names past a bare name (``go_symbols_out`` follows the fields).
 """
 
 from __future__ import annotations
 
-from .go_symbols_valid import ident, is_chain, is_field
+from .go_symbols_valid import ident, is_chain, is_deep, is_field
 
 MAX_RECS = 2_000
+MAX_DEEP = 6
 
 
 def _txt(n) -> str:
@@ -50,3 +53,16 @@ def chain(fn, scope: str, line: int) -> list | None:
         line,
     ]
     return rec if is_chain(rec) else None
+
+
+def deep(fn, scope: str, line: int) -> list | None:
+    """The ``deeps`` record for callee ``fn`` (``x.a.b.m``), else None."""
+    names: list[str] = []
+    cur = fn
+    while cur is not None and cur.type == "selector_expression" and len(names) <= MAX_DEEP:
+        names.append(_txt(cur.child_by_field_name("field")))
+        cur = cur.child_by_field_name("operand")
+    if cur is None or cur.type != "identifier" or not 3 <= len(names) <= MAX_DEEP:
+        return None
+    rec = [scope, "d", _txt(cur), ".".join(reversed(names)), line]
+    return rec if is_deep(rec) else None
