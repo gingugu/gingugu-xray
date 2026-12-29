@@ -1,0 +1,256 @@
+"""The resolution half of the Rust symbol graph: every file's records in, call edges out.
+
+A call resolves only through what static reading can prove:
+
+- a path (``a::b::f``, ``Type::new``, ``crate::m::f``, ``super::f``) through the
+  crate's module tree, the file's ``use`` declarations (globs and re-exports too,
+  a few levels deep) and the other crates of the repo;
+- a bare name defined in the caller's module, or brought in by a ``use``;
+- a method on ``self``, or on a value whose type is named in scope - a parameter,
+  an annotated ``let``, a struct literal, or the declared result of the function
+  that made it - to that type's method, wherever in the crate its ``impl`` sits;
+- a method on a trait (``dyn Trait``, ``impl Trait``, ``self`` in a default method)
+  to every type in the repo that implements it (``Symbols.virtual``).
+
+**A lower bound, by construction.** Every call is counted resolved, external
+(the standard library, a dependency, a prelude name) or unresolved, never
+guessed: a generic's method, a closure, a value typed by inference alone, and
+anything inside a macro's arguments stay unresolved or unseen.
+"""
+
+from __future__ import annotations
+
+from .. import surface_link
+from ..symbols import Symbols
+from ..symbols_virtual import record
+from ..symbols_walk import MODULE
+from . import rust_modules
+from .rust_modules import Tree
+
+_PRELUDE = frozenset(
+    "Some None Ok Err Box Vec String Option Result drop panic todo unreachable assert "
+    "Default Clone Into From ToString ToOwned Iterator Send Sync Sized".split()
+)
+_MAKERS = frozenset("new default from with_capacity open create connect builder bind".split())
+MAX_HOPS = 4  # re-exports followed
+Hit = tuple[str, str, str]  # ("n", file, qual) or ("e", crate path, name)
+
+
+class _Linker:
+    def __init__(self, raws: dict[str, dict], tree: Tree) -> None:
+        self.raws, self.tree = raws, tree
+        syms = {rel: r["sym"] for rel, r in raws.items()}
+        self.out = Symbols(
+            defs={rel: {d[0]: (d[1], d[2], d[3]) for d in s["defs"]} for rel, s in syms.items()}
+        )
+        self.home = {rel: {q: tuple(i) for q, i in s["homes"]} for rel, s in syms.items()}
+        self.res = {rel: dict(map(tuple, s["results"])) for rel, s in syms.items()}
+        self.binds: dict[str, dict[tuple[tuple, str], list[str]]] = {}
+        self.globs: dict[str, list[tuple[tuple, list[str]]]] = {}
+        self.local: dict[str, dict[tuple[str, str], list | None]] = {}
+        self.methods: dict[str, dict[str, list[tuple[str, str]]]] = {}  # crate -> Type.m -> defs
+        self.traits: set[tuple[str, str]] = set()
+        self.impls: dict[tuple[str, str], list[tuple[str, str, tuple]]] = {}
+        self.of_type: dict[tuple[str, str], list[tuple[str, str]]] = {}  # type -> its traits
+        for rel, raw in raws.items():
+            binds: dict = {}
+            for inline, path, alias, glob in raw["uses"]:
+                if glob:
+                    self.globs.setdefault(rel, []).append((tuple(inline), path))
+                elif alias != "_":
+                    binds.setdefault((tuple(inline), alias or path[-1]), path)
+            self.binds[rel] = binds
+            local: dict = {}
+            for t in syms[rel]["types"]:
+                key = (t[0], t[1])
+                same = key not in local or (local[key] is not None and local[key][2:] == t[2:])
+                local[key] = t if same else None
+            self.local[rel] = local
+            index = self.methods.setdefault(tree.crate[rel], {})
+            for qual, (kind, _, _) in self.out.defs[rel].items():
+                if kind == "method":
+                    index.setdefault(".".join(qual.split(".")[-2:]), []).append((rel, qual))
+            self.traits.update((rel, q) for q, _ in syms[rel]["traits"])
+        for rel, raw in raws.items():
+            for trait, name, inline in raw["sym"]["impls"]:
+                hit = self._path(rel, tuple(inline), trait.split("."))
+                if hit is not None and hit[0] == "n" and (hit[1], hit[2]) in self.traits:
+                    self.impls.setdefault((hit[1], hit[2]), []).append((rel, name, tuple(inline)))
+                    self.of_type.setdefault((tree.crate[rel], name), []).append((hit[1], hit[2]))
+
+    # --- paths --------------------------------------------------------------------------
+
+    def _bound(self, rel: str, inline: tuple, name: str) -> tuple[tuple, list[str]] | None:
+        for home in (inline, ()):
+            path = self.binds[rel].get((home, name))
+            if path is not None:
+                return home, path
+        return None
+
+    def _path(self, rel: str, inline: tuple, segs: list[str], hops: int = 0) -> Hit | None:
+        """What the path ``segs`` names for code in ``rel``'s inline module ``inline``."""
+        if hops > MAX_HOPS or not segs:
+            return None
+        for home in dict.fromkeys((inline, ())):
+            qual = ".".join([*home, *segs])
+            if qual in self.out.defs[rel]:
+                return ("n", rel, qual)
+        bound = self._bound(rel, inline, segs[0])
+        if bound is not None and bound[1] != segs:
+            found = rust_modules.resolve(self.tree, rel, list(bound[0]), [*bound[1], *segs[1:]])
+        elif len(segs) == 1:
+            return self._glob(rel, inline, segs[0], hops)
+        else:
+            found = rust_modules.resolve(self.tree, rel, list(inline), segs)
+        return self._landed(found, hops, rel)
+
+    def _glob(self, rel: str, inline: tuple, name: str, hops: int) -> Hit | None:
+        for home, path in self.globs.get(rel, ()):
+            if home in (inline, ()):
+                found = rust_modules.resolve(self.tree, rel, list(home), [*path, name])
+                hit = self._landed(found, hops, rel) if found and found[0] == "file" else None
+                if hit is not None:
+                    return hit
+        return ("e", "", name) if name in _PRELUDE else None
+
+    def _outside(self, rel: str, crate: str) -> bool:
+        """Whether ``crate`` is a crate ``rel`` can name: the standard library, a
+        prelude type, or a dependency its package declares. Anything else at the
+        head of a path is a generic parameter or a name not followed: unresolved."""
+        if crate in rust_modules.STD or crate in _PRELUDE:
+            return True
+        pkg = self.tree.owner.get(self.tree.crate.get(rel, ""))
+        return pkg is None or crate in pkg.deps
+
+    def _landed(self, found, hops: int, rel: str) -> Hit | None:
+        if found is None:
+            return None
+        if found[0] == "ext":
+            rest = found[2]
+            if not rest or not self._outside(rel, found[1]):
+                return None
+            return ("e", ".".join([found[1], *rest[:-1]]), rest[-1])
+        _, file, rest, inl = found
+        if not rest:
+            return None
+        qual = ".".join([*inl, *rest])
+        if qual in self.out.defs[file]:
+            return ("n", file, qual)
+        if len(rest) >= 2:  # an impl block in another file of the crate
+            hits = self.methods[self.tree.crate[file]].get(".".join(rest[-2:]), ())
+            if len(hits) == 1:
+                return ("n", *hits[0])
+        return self._path(file, tuple(inl), rest, hops + 1)  # a re-export
+
+    # --- types and methods ----------------------------------------------------------------
+
+    def _inline(self, rel: str, scope: str) -> tuple:
+        return self.home[rel].get(scope, ()) if scope != MODULE else ()
+
+    def _of(self, rel: str, scope: str, rec: list) -> Hit | None:
+        """The type a ``types`` record gives its variable."""
+        inline = self._inline(rel, scope)
+        if rec[2] == "t":
+            return self._path(rel, inline, rec[3].split("."))
+        if rec[2] != "c":
+            return None
+        segs = [*(rec[3].split(".") if rec[3] and rec[3] != rec[4] else []), rec[4]]
+        made = self._path(rel, inline, segs)
+        if made is None:
+            return None
+        if made[0] == "e":  # Type::new() of an outside type: the type itself
+            return ("e", made[1], "") if made[2] in _MAKERS and made[1] else None
+        result = self.res[made[1]].get(made[2])
+        if result is None:
+            return None
+        return self._path(made[1], self.home[made[1]].get(made[2], ()), result.split("."))
+
+    def _method(self, ty: Hit | None, name: str) -> Hit | None:
+        if ty is None:
+            return None
+        if ty[0] == "e":
+            return ("e", ty[1] if not ty[2] else f"{ty[1]}.{ty[2]}".strip("."), name)
+        _, file, qual = ty
+        if f"{qual}.{name}" in self.out.defs[file]:
+            return ("n", file, f"{qual}.{name}")
+        crate, short = self.tree.crate[file], qual.split(".")[-1]
+        hits = self.methods[crate].get(f"{short}.{name}", ())
+        if len(hits) == 1:
+            return ("n", *hits[0])
+        for tfile, tqual in self.of_type.get((crate, short), ()):  # a trait's default method
+            if f"{tqual}.{name}" in self.out.defs[tfile]:
+                return ("n", tfile, f"{tqual}.{name}")
+        return None
+
+    def _receiver(self, rel: str, rec: list) -> Hit | None:
+        """The type of ``x`` in ``x.y()`` (form "a") or of ``self`` (form "s")."""
+        if rec[1] == "s":
+            return self._path(rel, self._inline(rel, rec[0]), [rec[2]])
+        local = self.local[rel].get((rec[0], rec[2]))
+        return self._of(rel, rec[0], local) if local is not None else None
+
+    def implementers(self, rel: str, rec: list) -> list[tuple[str, str]] | None:
+        """For a method call on a repo trait: the implementing methods; else None."""
+        ty = self._receiver(rel, rec) if rec[1] in ("a", "s") else None
+        if rec[1] == "s" and ty is None:  # `self` inside the trait's own default method
+            ty = self._path(rel, self._inline(rel, rec[0]), [rec[0].rpartition(".")[0] or rec[2]])
+        if ty is None or ty[0] != "n" or (ty[1], ty[2]) not in self.traits:
+            return None
+        found = []
+        for file, name, inline in self.impls.get((ty[1], ty[2]), ()):
+            hit = self._method(self._path(file, inline, [name]), rec[3])
+            if hit is not None and hit[0] == "n":
+                found.append((hit[1], hit[2]))
+        return found
+
+    def call(self, rel: str, rec: list) -> Hit | None:
+        caller, form, x, y = rec[0], rec[1], rec[2], rec[3]
+        inline = self._inline(rel, caller)
+        if form == "n":
+            if (caller, x) in self.local[rel]:
+                return None  # a local or parameter called like a function: a value
+            return self._path(rel, inline, [x])
+        if form == "p":
+            return self._path(rel, inline, [*x.split("."), y])
+        if form == "a" and (caller, x) not in self.local[rel]:
+            return self._path(rel, inline, [x, y])  # a handler named as `module.name`
+        return self._method(self._receiver(rel, rec), y)
+
+    def link(self) -> Symbols:
+        out = self.out
+        col = surface_link.Collector("rust", out.defs)
+        for rel, raw in self.raws.items():
+            sym = raw["sym"]
+
+            def resolve(c: list, rel=rel):
+                hit = self.call(rel, c)
+                return (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
+
+            col.file(rel, sym)
+            for rec in sym["calls"]:
+                hit = self.call(rel, rec)
+                node = (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
+                # The crate path and the item name stay apart until here: a later
+                # cross-repo step needs the package and the name as two values.
+                spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
+                col.call(rel, rec, node, f"{spec}.{name}".strip(".") if name else None)
+                if node is not None:
+                    out.resolved += 1
+                    key = (rel, rec[0], *node)
+                    if key[:2] != key[2:]:
+                        out.edges[key] = out.edges.get(key, 0) + 1
+                elif hit is not None:
+                    out.external += 1
+                else:
+                    out.unresolved += 1
+                if (impls := self.implementers(rel, rec)) is not None:
+                    record(out, rel, rec[0], rec[3], impls)
+            col.close(rel, resolve)
+        col.finish()
+        out.sinks, out.entries = col.sinks, col.entries
+        return out
+
+
+def link(raws: dict[str, dict], tree: Tree) -> Symbols:
+    """Resolve every file's records (path -> the adapter's raw) against ``tree``."""
+    return _Linker(raws, tree).link()

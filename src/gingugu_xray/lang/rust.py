@@ -13,7 +13,8 @@ The adapter gets bytes only and never runs ``cargo`` or ``rustc``.
 from __future__ import annotations
 
 from ..model import Edge, FileInfo, LangResult
-from . import rust_cargo, rust_modules, rust_valid, rust_walk
+from . import rust_cargo, rust_modules, rust_symbols, rust_symbols_walk, rust_valid, rust_walk
+from .symbols_guard import contained
 
 _PARSER = None
 
@@ -50,7 +51,11 @@ class RustAdapter:
     def parse(self, rel: str, data: bytes) -> dict:
         """What the bytes alone say; ``rel`` is unused (the answer is cached by content)."""
         root = _parser().parse(data).root_node
-        return {**rust_walk.modules(root), "err": root.has_error}
+        return {
+            **rust_walk.modules(root),
+            "err": root.has_error,
+            "sym": rust_symbols_walk.walk(root),
+        }
 
     @staticmethod
     def valid(raw: object) -> bool:
@@ -90,6 +95,7 @@ class RustAdapter:
                 elif found[1] != rel:
                     dsts.setdefault((rel, found[1]), Edge(rel, found[1], "module", True))
         out.edges.extend(dsts.values())
+        out.symbols = contained(self.name, rust_symbols.link, raws, tree)
         return out
 
 

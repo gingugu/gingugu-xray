@@ -5,6 +5,7 @@ declares and a ``use`` points at the file of the module it reaches, in this crat
 or another crate of the repo. The adapter gets bytes only and never runs ``cargo``.
 """
 
+# ruff: noqa: E501 - Rust sources are kept one line to a file where that reads best
 from __future__ import annotations
 
 import pytest

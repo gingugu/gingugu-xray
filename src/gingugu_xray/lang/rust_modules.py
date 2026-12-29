@@ -90,12 +90,11 @@ def place(raws: dict[str, dict], packages: list[Package]) -> Tree:
     return tree
 
 
-def resolve(
-    tree: Tree, rel: str, inline: list[str], path: list[str]
-) -> tuple[str, str, list[str]] | None:
+def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple | None:
     """What ``path``, written in ``rel`` inside the inline modules ``inline``, names:
-    ``("file", file, rest)`` - a module's file and the segments left over (the item) -
-    or ``("ext", crate, rest)``. None for a path that names nothing usable."""
+    ``("file", file, rest, inline)`` - a module's file, the segments left over (the
+    item) and the inline modules of that file the path went through - or
+    ``("ext", crate, rest)``. None for a path that names nothing usable."""
     root = tree.crate.get(rel)
     if root is None or not path:
         return None
@@ -122,4 +121,7 @@ def resolve(
     while rest and (*base, rest[0]) in table:
         base, rest = (*base, rest[0]), rest[1:]
     found = table.get(base)
-    return ("file", found, rest) if found is not None else None
+    if found is None:
+        return None
+    # The inline modules of ``found`` the path went through: part of the item's name.
+    return ("file", found, rest, base[len(tree.mod[found]) :])
