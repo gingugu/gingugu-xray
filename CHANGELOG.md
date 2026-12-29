@@ -8,6 +8,40 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **The surface map follows a call into the dependency your repo has installed.**
+  Most dependencies are never checked out beside the repo; they are installed,
+  and the installed copy is what runs. `surface` now reads it, per language,
+  from what the installer left on disk, and runs nothing to find it:
+  - **Python**: the repo's own virtualenv (`.venv`, `venv` or `env` at its
+    root). The distribution is the one whose `METADATA` names the declared
+    dependency, and the import name is confirmed from `top_level.txt` or
+    `RECORD`.
+  - **TypeScript and JavaScript**: `node_modules` beside each of the repo's
+    `package.json` files (the root, or a folder such as `ui/`).
+  - **Go**: `vendor/` when `modules.txt` lists the module, else the module
+    cache (`GOMODCACHE`, `GOPATH/pkg/mod`, `~/go/pkg/mod`) at the version the
+    repo's `go.mod` requires; a `replace` is honoured.
+  - **Terraform**: the module `terraform init` fetched, by
+    `.terraform/modules/modules.json`.
+  - **The installed copy comes first**, before any sibling checkout that says
+    it is the same project. When the install is a pointer to a local checkout
+    (an editable install, `npm link`, a Go `replace` to a path), that checkout
+    is followed, because it is the code that runs. A dependency with nothing
+    installed still falls back to the one-sibling rule.
+  - The answer says what was read: `installed: requests 2.32.3`,
+    `vendored: ...`, `editable: <folder>`, `linked: <folder>`, `replaced: <folder>`.
+    `MEMORY_XRAY_BEYOND=names` hides all of it, and names no package that is
+    only known through another package.
+  - Installed code is read as untrusted as any checkout: no symbolic link is
+    followed at any depth, files and whole trees are size-capped (a tree past
+    4,000 source files or 64 MB is not read at all), and nothing in it is
+    imported or run. Up to 24 of the repo's own installed dependencies and 16
+    more that only another package needs are read for one map.
+  - The first map of a repo builds and caches each package's graph (about 43
+    seconds on gingugu, 33 packages; about 1 second afterwards). A map spends
+    at most 45 seconds building; what did not fit is counted (`beyond.deferred`)
+    and built by the next map.
+  - Dependencies are read from manifests at the repo root and one folder down.
 - **The surface map follows a call out of the repo, in every language X-ray
   reads.** A handler that hands its work to another package used to look like
   a handler that reaches nothing. `surface` now follows the call into the
@@ -41,7 +75,7 @@ All notable changes to this project are documented here. The format follows
     sink listed" is never "no sink reached".
   - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo; `=names` follows
     but keeps each sibling's folder, file and line out of the answer.
-  - Limits: an installed package with no sibling checkout is not read; at most
+  - Limits: at most
     8 checkouts a map and 8 distinct sinks a call; a function with no declared
     return type hides the methods called on its result (counted unresolved).
 - **Terraform is in the surface map.** A Lambda function Terraform deploys is

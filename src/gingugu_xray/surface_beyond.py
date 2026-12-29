@@ -36,8 +36,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from . import beyond, hook_common, surface, surface_flow
+from . import beyond, surface, surface_flow
+from .beyond import installed
 from .beyond import siblings as sib
+from .beyond.installed import Copy, Installed
 from .beyond.report import ELSEWHERE, Beyond, text  # noqa: F401 - the map's public names
 from .lang import is_test
 from .symbols import Symbols
@@ -70,23 +72,24 @@ def package_of(call: Out) -> str | None:
 
 
 class _World:
-    """The sibling checkouts one map may read, each read at most once."""
+    """The installed copies and sibling checkouts one map may read, each read once."""
 
     def __init__(self, repo: Path, state_dir: Path, session_id: str | None) -> None:
         self.state_dir, self.session_id = state_dir, session_id
         self.siblings = sib.Siblings(repo)
+        self.installed = Installed(repo)  # what the repo has installed: read before any sibling
         # Keyed by the declared name too: what one checkout declares must never decide
         # which checkout another one's dependency of the same package resolves to.
-        self.provider: dict[tuple[str, str, str], Path | None] = {}
-        self.read: dict[Path, _Checkout | None] = {}
-        self.depth_of: dict[Path, int] = {}
-        self.building: set[Path] = set()
+        self.provider: dict[tuple[str, str, str], object] = {}  # -> a Copy, a path or None
+        self.read: dict[object, _Checkout | None] = {}  # by checkout path, or a copy's ident
+        self.depth_of: dict[object, int] = {}
+        self.building: set[object] = set()
         self.followed: dict[str, str] = {}
         self.far: set[str] = set()
         self.followed_near: set[str] = set()
         self.capped = 0
 
-    def _find(self, reader, caller: Path, declared: str, package: str) -> Path | None:
+    def _find(self, reader, caller: Path, declared: str, package: str, call):
         key = (reader.lang, declared, package)
         if key not in self.provider:
             try:
@@ -95,8 +98,8 @@ class _World:
                 if path is not None:  # a path, not a name: that folder or nothing
                     found = self.siblings.known(path)
                     found = found if found and reader.holds(found, package) else None
-                else:
-                    found = self.siblings.provider(reader, declared, package)
+                else:  # the installed copy first, else the one sibling that is it
+                    found = installed.pick(self, reader, declared, package, caller, call)
             except Exception:  # noqa: BLE001 - one bad checkout is a package not followed
                 found = None
             self.provider[key] = found
@@ -105,27 +108,35 @@ class _World:
     def _room(self, depth: int) -> bool:
         """Direct dependencies and deeper ones are capped apart, so what a sibling
         depends on can never use up the repo's own allowance."""
-        level = [c for c, d in self.depth_of.items() if (d == 1) == (depth == 1)]
+        level = [
+            c
+            for c, d in self.depth_of.items()
+            if (d == 1) == (depth == 1) and not isinstance(c, tuple)  # a tuple is a plain copy
+        ]
         return len(level) < MAX_CHECKOUTS
 
-    def checkout(self, reader, caller: Path, declared: str, package: str, depth: int):
-        """The checkout that is project ``declared`` and holds ``package``, read
-        ``depth`` packages from the start; None when there is none, it cannot be
-        read, or reading it would loop."""
-        child = self._find(reader, caller, declared, package)
+    def checkout(self, reader, caller: Path, declared: str, package: str, depth: int, call=None):
+        """The installed copy or checkout that is project ``declared`` and holds
+        ``package``, read ``depth`` packages from the start; None when there is
+        none, it cannot be read, or reading it would loop."""
+        copy, root, child = installed.parts(self._find(reader, caller, declared, package, call))
         if child is None or child in self.building:
             return None
         got = self.read.get(child)
         if child in self.read and (got is None or got.depth <= depth):
             pass  # read already, at least as deeply as asked
-        elif child not in self.read and not self._room(depth):
+        elif child not in self.read and (
+            installed.full(self.read, copy, MAX_CHECKOUTS, depth)
+            if copy is not None and not copy.checkout
+            else not self._room(depth)
+        ):
             return None
         else:
             self.building.add(child)
             self.depth_of[child] = min(depth, self.depth_of.get(child, depth))
             try:
-                sym = hook_common.symbols(child, self.state_dir, self.session_id)
-                got = _Checkout(self, child, sym, depth)
+                where = (self.installed, copy, root, self.state_dir, self.session_id)
+                got = _Checkout(self, root, installed.graph(*where), depth, copy=copy)
             except Exception:  # noqa: BLE001 - a sibling never breaks this repo's map
                 got = None  # a sibling that cannot be read is a package not followed
             finally:
@@ -147,10 +158,18 @@ class _Checkout:
     folded in: what a definition in it reaches, at whatever depth is left."""
 
     def __init__(
-        self, world: _World, root: Path, sym: Symbols, depth: int, own: tuple = ()
+        self,
+        world: _World,
+        root: Path,
+        sym: Symbols,
+        depth: int,
+        own: tuple = (),
+        copy: Copy | None = None,
     ) -> None:
-        self.world, self.root, self.name, self.sym, self.depth = world, root, root.name, sym, depth
-        self.declared = sib.declared(root)
+        self.world, self.root, self.sym, self.depth, self.copy = world, root, sym, depth, copy
+        self.name = copy.label if copy else root.name
+        known = copy.declared if copy is not None else None
+        self.declared = list(known) if known is not None else sib.declared(root)
         mine = {*sym.sinks, *own}  # a sink this repo calls itself is never relabelled
         self.extra: list[Sink] = []  # sinks reached through other packages
         self.notes: dict[Sink, dict] = {}
@@ -167,7 +186,7 @@ class _Checkout:
         self.useful = surface_flow.can_reach(self.graph, set(self.at))
         self._reach: dict[tuple, tuple | None] = {}
 
-    def _provider(self, reader, package: str):
+    def _provider(self, reader, package: str, call: Out):
         """The checkout to follow ``package`` into, or None when it is not followed."""
         self.asked.add(package)
         if self.depth >= MAX_DEPTH or len(self.asked) > MAX_PACKAGES:
@@ -175,7 +194,7 @@ class _Checkout:
         declared = reader.declares(self.declared, package)
         if declared is None:
             return None
-        return self.world.checkout(reader, self.root, declared, package, self.depth + 1)
+        return self.world.checkout(reader, self.root, declared, package, self.depth + 1, call)
 
     def _note(self, node: Node, rows) -> None:
         kept = self.loose.setdefault(node, {})
@@ -191,7 +210,7 @@ class _Checkout:
             package = reader.package(spec) if reader else None
             if package is None:
                 return  # no reader for the language, or not a package after all
-            there = self._provider(reader, package)
+            there = self._provider(reader, package, call)
             found = there.reach(reader, package, spec, name) if there is not None else None
         except Exception:  # noqa: BLE001 - whatever a sibling holds, this repo's map is built
             package, there, found = package if reader else None, None, None
@@ -231,6 +250,8 @@ class _Checkout:
         names here, or None when it names none."""
         key = (reader.lang, spec, name)
         if key not in self._reach:
+            if self.copy is not None:  # a copy may know better than the caller who it is
+                reader, package = self.copy.reader or reader, self.copy.package or package
             nodes = reader.locate(self.root, self.sym, package, spec, name)
             if nodes is None:  # not a call after all (a Go type conversion): nothing to count
                 self._reach[key] = ([], [])
@@ -255,6 +276,7 @@ def read(
     home = _Checkout(world, repo, sym, 0, tuple(own))
     out = Beyond(home.extra, home.notes, dict(world.followed), capped=world.capped)
     out.depth, out.per_call = MAX_DEPTH, MAX_PER_CALL
+    out.deferred = world.installed.deferred
     mine = {package_of(c) for c in sym.outs}  # packages this repo names itself
     out.far = {p for p in world.far if p not in mine}
     for rows in home.loose.values():

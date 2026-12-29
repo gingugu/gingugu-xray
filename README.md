@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other packages you have checked out beside the repo (Python, Go, TypeScript and JavaScript, Terraform modules)
+- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside the dependencies your repo has installed or checked out beside it (Python, Go, TypeScript and JavaScript, Terraform modules)
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
@@ -187,6 +187,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
 - Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified. A checkout whose config points its working tree at another directory is refused
+- `surface` also reads your repo's installed dependencies (its own virtualenv, `node_modules`, `vendor/` or Go's module cache, `.terraform/modules`) as source files: nothing in them is imported or run, no symbolic link is followed, and no tool of your repo (`pip`, `npm`, `go`, `terraform`) is run to find them
 - `surface` also reads the sibling checkouts your repo declares as dependencies, as untrusted as any other checkout, and names them (folder, file, line) in its answer; `MEMORY_XRAY_BEYOND=off` keeps it inside the repo
 - No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
 - State lives outside the repo, and every cache is treated as untrusted input

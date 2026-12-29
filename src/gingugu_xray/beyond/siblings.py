@@ -33,6 +33,10 @@ MAX_GROUPS = 64  # group folders looked into per search root
 MAX_MANIFEST_BYTES = 256_000
 MAX_MANIFESTS = 24  # manifest files read at one root (requirements*.txt can be many)
 MANIFESTS = dep_scan.MANIFESTS  # the root-level files that declare dependencies
+MAX_MANIFEST_FOLDERS = 64  # folders one level down looked into for a manifest
+_NOT_OURS = frozenset(
+    {"node_modules", "vendor", "venv", "dist", "build", "target", "site-packages"}
+)
 _FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -70,16 +74,26 @@ def any_file(*spots: Path) -> bool:
 
 
 def declared(root: Path) -> list[dep_scan.Declared]:
-    """Every dependency the manifests at ``root`` declare, and the ``package.json``
-    files below it (``nested_packages``)."""
+    """Every dependency the manifests at ``root`` declare, those one folder down
+    (a repo often keeps a manifest in ``ui/`` or ``backend/``) and each
+    ``package.json`` further below (``nested_packages``). Each row's ``path`` says
+    where its manifest sits."""
     found: dict[str, bytes] = {}
+    folders = [root]
     for child in repo_id.entries(root):
-        if len(found) >= MAX_MANIFESTS:
-            break
-        if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
-            if (data := read(child)) is not None:
-                found[child.name] = data
-    found.update(nested_packages(root))
+        name = child.name
+        if any(fnmatch.fnmatch(name, pattern) for pattern in MANIFESTS):
+            if len(found) < MAX_MANIFESTS and (data := read(child)) is not None:
+                found[name] = data
+        elif len(folders) <= MAX_MANIFEST_FOLDERS and _plain_folder(child):
+            folders.append(child)
+    for folder in folders[1:]:
+        for child in repo_id.entries(folder):
+            if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
+                if (data := read(child)) is not None:
+                    found[f"{folder.name}/{child.name}"] = data
+    for path, data in nested_packages(root).items():
+        found.setdefault(path, data)
     return dep_scan.declared(found) + _also(root)
 
 
@@ -122,6 +136,20 @@ def nested_packages(root: Path) -> dict[str, bytes]:
                 below.append((child, f"{rel}/"))
         level = below[:MAX_SIBLINGS]
     return found
+
+
+def _plain_folder(child: Path) -> bool:
+    """A folder that may hold a manifest of the repo's own: not hidden, not a link,
+    not where dependencies or build output live."""
+    try:
+        return (
+            not child.name.startswith(".")
+            and child.name not in _NOT_OURS
+            and child.is_dir()
+            and not child.is_symlink()
+        )
+    except OSError:
+        return False
 
 
 class Siblings:

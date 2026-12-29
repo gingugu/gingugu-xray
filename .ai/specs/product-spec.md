@@ -33,4 +33,4 @@ With gingugu the same answers, except `score`, are `code_xray` actions. `code_xr
 ## Blocked or Descoped
 
 - **Standalone has no scar tissue, no snapshots, no MCP tool and no hooks.** Each needs a brain; install gingugu for them. `score` is empty standalone too, since only the hooks record predictions and test runs.
-- **Installed packages are not read into.** A call that lands in a dependency is an external call. `surface` follows it only into a sibling checkout that is that declared dependency (every language); otherwise reach stops there and the call is counted as not followed.
+- **Installed packages are read only by `surface`, and only as source.** A call that lands in a dependency is followed into the copy the repo has installed (virtualenv, `node_modules`, Go cache or `vendor/`, `.terraform/modules`), else into the one sibling checkout that is that project; a compiled extension has no source to read, and a call that cannot be followed is counted. The other maps still stop at the repo's edge.
