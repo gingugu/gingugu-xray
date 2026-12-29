@@ -2,10 +2,11 @@
 
 Pure and checkout-free. ``declared`` reads manifest bytes keyed by repo-relative
 path (``pyproject.toml``, ``requirements*.txt``, ``package.json``, ``go.mod``,
-at any depth); ``import_package`` names the package one import spec belongs to,
+``Cargo.toml``, at any depth); ``import_package`` names the package one import spec belongs to,
 None for the standard library, builtins and relative imports; ``match`` joins
-that name to a declaration across PEP 503 spelling, a short alias table and Go
-module prefixes. A malformed manifest declares nothing and never raises.
+that name to a declaration across PEP 503 spelling, a short alias table, Go
+module prefixes and Cargo's ``-``/``_`` equivalence. A malformed manifest declares
+nothing and never raises.
 """
 
 from __future__ import annotations
@@ -15,11 +16,12 @@ import re
 import sys
 from typing import NamedTuple
 
+from . import dep_cargo
 from . import dep_manifests as mf
 
 
 class Declared(NamedTuple):
-    eco: str  # "python" | "npm" | "go"
+    eco: str  # "python" | "npm" | "go" | "rust"
     name: str  # as the manifest spells it
     spec: str  # the version constraint, "" when none
     path: str  # repo-relative manifest path
@@ -29,7 +31,7 @@ class Declared(NamedTuple):
     build: bool = False  # [build-system].requires: never a one-sided finding
 
 
-MANIFESTS = ("pyproject.toml", "requirements*.txt", "package.json", "go.mod")
+MANIFESTS = ("pyproject.toml", "requirements*.txt", "package.json", "go.mod", "Cargo.toml")
 
 # import name -> normalized distribution name, where the two differ
 ALIASES = {
@@ -79,6 +81,8 @@ def _parse(path: str, data: bytes) -> tuple[str, list[mf.Entry]]:
             return "npm", mf.package_json(text)
         if base == "go.mod":
             return "go", mf.go_mod(text)
+        if base == "Cargo.toml":
+            return "rust", dep_cargo.cargo_toml(text)
     except Exception:  # noqa: BLE001 - a hostile manifest declares nothing, never raises
         pass
     return "", []
@@ -109,7 +113,7 @@ def declared(manifests: dict[str, bytes]) -> list[Declared]:
 
 
 def eco_of(lang: str) -> str:
-    return {"python": "python", "go": "go"}.get(lang, "npm")
+    return {"python": "python", "go": "go", "rust": "rust"}.get(lang, "npm")
 
 
 def import_package(lang: str, spec: str) -> str | None:
@@ -123,6 +127,9 @@ def import_package(lang: str, spec: str) -> str | None:
         return top
     if lang == "go":
         return spec if "." in spec.split("/", 1)[0] else None
+    if lang == "rust":  # a crate name, or the head of a `use` path
+        head = spec.split("::", 1)[0].split(".", 1)[0]
+        return head if head and head not in dep_cargo.NOT_CRATES else None
     if spec.startswith((".", "/", "~", "#", "@/", "node:", "data:", "http:", "https:")):
         return None
     parts = spec.split("/")
@@ -141,5 +148,7 @@ def match(lang: str, package: str, decls: list[Declared]) -> Declared | None:
         return next((d for d in mine if normalize(d.name) == want), None)
     if eco == "npm":
         return next((d for d in mine if d.name == package), None)
+    if eco == "rust":
+        return next((d for d in mine if dep_cargo.same(d.name, package)), None)
     hits = [d for d in mine if package == d.name or package.startswith(d.name + "/")]
     return max(hits, key=lambda d: len(d.name), default=None)

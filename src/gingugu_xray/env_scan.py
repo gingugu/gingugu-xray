@@ -37,6 +37,12 @@ _JS_READS = (
     re.compile(rf"\bimport\.meta\.env\.({NAME}){_END}"),
 )
 _GO_READS = (re.compile(rf'\bos\.(?:Getenv|LookupEnv)\(\s*"({NAME})"'),)
+_RS_READS = (
+    re.compile(rf'\benv::(?:var|var_os|remove_var)\(\s*"({NAME})"'),
+    re.compile(rf'\b(?:option_)?env!\(\s*"({NAME})"'),
+    re.compile(rf'\bdotenvy?::var\(\s*"({NAME})"'),
+)
+_RS_SETS = (re.compile(rf'\benv::set_var\(\s*"({NAME})"'),)
 _SH_SETS = (re.compile(rf"^\s*export\s+({NAME})="),)
 _SH_READS = (re.compile(rf"\$\{{({NAME}):[-?]"),)
 _DOCKER_SETS = (re.compile(rf"^(?:ENV|ARG)\s+({NAME})(?:=|\s|$)"),)
@@ -73,6 +79,8 @@ def kind(rel: str) -> str | None:
         return "js"
     if ext == ".go":
         return "go"
+    if ext == ".rs":
+        return "rs"
     if ext in _SH_EXTS:
         return "sh"
     if ext in _YAML_EXTS:
@@ -151,11 +159,12 @@ def scan_text(rel: str, text: str) -> tuple[Pairs, Pairs]:
         "py": (_PY_READS, _PY_SETS),
         "js": (_JS_READS, ()),
         "go": (_GO_READS, ()),
+        "rs": (_RS_READS, _RS_SETS),
         "sh": (_SH_READS, _SH_SETS),
         "docker": ((), _DOCKER_SETS),
         "template": ((), _TEMPLATE_SETS),
     }[which]
-    if which in ("py", "js", "go"):  # call forms, never line-anchored: may wrap
+    if which in ("py", "js", "go", "rs"):  # call forms, never line-anchored: may wrap
         starts = [0] + [m.end() for m in re.finditer(r"\r\n|\r|\n", text)]
         reads, sets = _calls(read_pats, text, starts), _calls(set_pats, text, starts)
         if which == "py":

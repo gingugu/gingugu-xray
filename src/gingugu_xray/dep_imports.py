@@ -1,7 +1,7 @@
 """X8a: the import specs one source file names, per language.
 
-Python through ``ast`` (a file that does not parse names nothing), JS/TS and Go by
-pattern: this finds packages, not edges, so a regex is enough. Relative imports
+Python through ``ast`` (a file that does not parse names nothing), JS/TS, Go and
+Rust by pattern: this finds packages, not edges, so a regex is enough. Relative imports
 are dropped here; stdlib and builtins are dropped by ``dep_scan.import_package``.
 """
 
@@ -10,8 +10,10 @@ from __future__ import annotations
 import ast
 import re
 
+from . import dep_cargo
+
 JS_EXTS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
-EXTENSIONS = (".py", ".go", *JS_EXTS)
+EXTENSIONS = (".py", ".go", ".rs", *JS_EXTS)
 
 # Linear on crafted input (X8d security review): no two ``\s*`` either side of an
 # optional token, a specifier is at most 512 characters, and a Go import block
@@ -29,6 +31,8 @@ def lang_of(rel: str) -> str | None:
         return "python"
     if rel.endswith(".go"):
         return "go"
+    if rel.endswith(".rs"):
+        return "rust"
     return "typescript" if rel.endswith(JS_EXTS) else None
 
 
@@ -63,4 +67,6 @@ def specs(rel: str, data: bytes) -> list[str]:
         return _python(text)
     if lang == "go":
         return _go(text)
+    if lang == "rust":
+        return dep_cargo.imports(text)
     return [m.group(2) for m in _JS.finditer(text)]

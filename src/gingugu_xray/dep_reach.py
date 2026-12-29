@@ -27,7 +27,7 @@ from .lang import is_test
 from .symbols import Symbols, label
 from .symbols_model import Entry
 
-ECOSYSTEMS = ("python", "npm", "go")
+ECOSYSTEMS = ("python", "npm", "go", "rust")
 MAX_NAME = 214
 MAX_LIST = 200  # per list in the answer; the totals are always whole
 _NAME = re.compile(r"[A-Za-z0-9._@/-]+")

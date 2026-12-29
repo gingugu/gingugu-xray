@@ -6,6 +6,8 @@ import json
 import re
 import tomllib
 
+from gingugu_xray import dep_cargo
+
 from .mentions_sink import Sink, split_lines
 from .model import DEP, MAX_FILE_BYTES, REPO_DEP, norm_package, norm_repo
 
@@ -143,6 +145,19 @@ def _gomod(path: str, text: str, sink: Sink) -> None:
             sink.add(DEP, norm_package("go", m.group(1)), path, i + 1, m.group(2))
 
 
+def _cargo(path: str, text: str, sink: Sink) -> None:
+    try:
+        entries = dep_cargo.cargo_toml(text)
+    except Exception:  # noqa: BLE001 - a hostile manifest mentions nothing
+        return
+    for e in entries[:MAX_DEPS]:
+        renamed = e.spec.startswith("package:")
+        real = e.spec.split(" ", 1)[0].removeprefix("package:") if renamed else e.name
+        key = norm_package("rust", real)
+        if key:
+            sink.add(DEP, key, path, e.line, e.spec)
+
+
 def scan_deps(path: str, text: str, sink: Sink) -> None:
     base = path.rpartition("/")[2].lower()
     if is_requirements(path):
@@ -155,3 +170,5 @@ def scan_deps(path: str, text: str, sink: Sink) -> None:
         _package_json(path, text, sink)
     elif base == "go.mod":
         _gomod(path, text, sink)
+    elif base == "cargo.toml":
+        _cargo(path, text, sink)

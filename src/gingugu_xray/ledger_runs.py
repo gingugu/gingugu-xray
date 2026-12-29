@@ -26,6 +26,7 @@ _RUNNERS = re.compile(
     r"|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?test"
     r"|go\s+test"
     r"|gotestsum"
+    r"|cargo\s+(?:\+\S+\s+)?(?:test|nextest\s+run)"
     r")(?=\s|$)"
 )
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -42,8 +43,20 @@ _GO_END = re.compile(r"^(?:ok  |\?   |FAIL)\t")
 _GO_FILE = re.compile(r"(?<![\w.-])([\w.-]+_test\.go):\d+")
 
 
+# `cargo test` names a failed test by its path only where it panicked:
+# "thread 'x' panicked at tests/it.rs:12:5". Only a test file's path is kept.
+_RS_PANIC = re.compile(rf"panicked at ({_PATH}\.rs):\d+")
+
+
+def _rust(text: str) -> set[str]:
+    from .lang import is_test
+
+    found = {m.group(1).replace("\\", "/") for m in _RS_PANIC.finditer(text)}
+    return {p for p in found if is_test(p)}
+
+
 def is_test_run(command: str) -> bool:
-    """True when the command is a pytest, vitest, jest, npm-style ``test`` or Go run."""
+    """True when the command is a pytest, vitest, jest, npm-style ``test``, Go or Cargo run."""
     return bool(_PYTEST.search(command) or _RUNNERS.search(command))
 
 
@@ -101,11 +114,12 @@ def _kept(path: str) -> bool:
 
 
 def failed_tests(text: str) -> list[str]:
-    """Failed test files named by pytest, vitest, jest or ``go test`` output, sorted."""
+    """Failed test files named by pytest, vitest, jest, ``go test`` or ``cargo test``
+    output, sorted."""
     text = _ANSI.sub("", text)
     found = {m.group(1).replace("\\", "/") for m in _PYTEST_FAILED.finditer(text)}
     found.update(m.group(1).replace("\\", "/") for m in _JS_FAILED.finditer(text))
-    found |= _go_text(text) | _go_json(text)
+    found |= _go_text(text) | _go_json(text) | _rust(text)
     return sorted(p for p in found if _kept(p))
 
 

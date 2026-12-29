@@ -68,14 +68,16 @@ def _show(path: str) -> str:
     return path if path.isprintable() else json.dumps(path)
 
 
-_TEST_NAME = re.compile(r"^test_.+\.py$|_test\.(?:py|go)$|\.(?:test|spec)\.[cm]?[jt]sx?$")
-_EXT = re.compile(r"\.(?:py|go|[cm]?[jt]sx?)$")
-_AFFIX = re.compile(r"^test_|_test$|\.(?:test|spec)$")
+_TEST_NAME = re.compile(
+    r"^test_.+\.py$|_tests?\.rs$|^tests\.rs$|_test\.(?:py|go)$|\.(?:test|spec)\.[cm]?[jt]sx?$"
+)
+_EXT = re.compile(r"\.(?:py|go|rs|[cm]?[jt]sx?)$")
+_AFFIX = re.compile(r"^test_|_tests?$|\.(?:test|spec)$")
 
 
 def _is_test_name(path: str) -> bool:
     """A test file by its own name, in every language X-ray parses: ``test_x.py``,
-    ``x_test.py``, ``x_test.go``, ``x.test.ts``, ``x.spec.tsx``..."""
+    ``x_test.py``, ``x_test.go``, ``x_test.rs``, ``x.test.ts``, ``x.spec.tsx``..."""
     return bool(_TEST_NAME.search(path.rsplit("/", 1)[-1]))
 
 

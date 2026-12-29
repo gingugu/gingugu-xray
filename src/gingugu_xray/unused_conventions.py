@@ -57,11 +57,30 @@ def loader_dirs(sym, lines: Lines) -> set[str]:
     return out
 
 
+# Attributes that hand a Rust function to something other than a caller in the repo:
+# the test harness, a benchmark runner, a foreign linker, a macro expansion.
+_RS_CALLED = re.compile(
+    r"#\[\s*(?:[\w:]*::)?(?:test|bench|rstest|test_case|no_mangle|export_name|"
+    r"wasm_bindgen|proc_macro\w*|ctor|dtor|panic_handler|global_allocator|pyfunction)\b"
+)
+
+
+def _rust_harness(text: list[str], line: int) -> bool:
+    """Whether the attributes above the definition at ``line`` name one of them."""
+    i = line - 2
+    while i >= 0 and text[i].lstrip().startswith(("#[", "///", "//")):
+        if _RS_CALLED.search(text[i]):
+            return True
+        i -= 1
+    return bool(0 < line <= len(text) and _RS_CALLED.search(text[line - 1]))
+
+
 def by_convention(
     path: str, qual: str, kind: str, line: int, text: list[str], dirs: set[str]
 ) -> bool:
     """A definition a framework calls by convention (Next router, ambient .d.ts global,
-    Alembic revision, Django management command, go-swagger directive, directory loader)."""
+    Alembic revision, Django management command, go-swagger directive, directory loader,
+    a Rust test, benchmark or exported function)."""
     src = _src(text, line)
     default = src.startswith("export default")
     p = PurePosixPath(path)
@@ -75,6 +94,8 @@ def by_convention(
         return len(_REV.findall("".join(text))) >= 2
     if path.endswith(".py") and kind == "class" and qual == "Command":
         return posixpath.dirname(path).endswith("management/commands")  # Django runs it
+    if path.endswith(".rs") and kind != "class":
+        return _rust_harness(text, line)
     if path.endswith(".go") and kind == "class":
         i = line - 2
         while i >= 0 and text[i].lstrip().startswith("//"):
