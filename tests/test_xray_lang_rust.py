@@ -123,9 +123,9 @@ def test_a_program_and_a_test_reach_the_library_by_its_import_name():
 
 def test_workspace_members_reach_each_other_by_crate_name():
     manifests = {
-        "Cargo.toml": '[workspace]\nmembers = ["core", "cli"]\n',
+        "Cargo.toml": '[workspace]\nmembers = ["core", "cli"]\n[workspace.dependencies]\nmy-core = { path = "core" }\n',
         "core/Cargo.toml": '[package]\nname = "my-core"\nversion = "0.1.0"\n',
-        "cli/Cargo.toml": '[package]\nname = "cli"\nversion = "0.1.0"\n',
+        "cli/Cargo.toml": '[package]\nname = "cli"\nversion = "0.1.0"\n[dependencies]\nmy-core = { workspace = true }\n',
     }
     res = run(
         {

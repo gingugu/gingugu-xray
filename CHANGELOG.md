@@ -30,8 +30,8 @@ All notable changes to this project are documented here. The format follows
     structs, their fields and what its functions return, and on through a
     facade crate's `pub use other::f`. A crate that is not checked out is read
     where Cargo put it: the registry copy at the one version `Cargo.lock`
-    records, a vendored crate the repo does not track, or the checkout a
-    `path` dependency points at.
+    records, a vendored crate at that version, or the checkout a `path`
+    dependency points at. A `git` dependency is not read from the registry.
   Limits: warp filters and clap commands are not read; a value typed by
   inference alone, an impl-level generic and whatever a macro generates stay
   unresolved; inside a macro's arguments only plain calls are recovered.
@@ -105,6 +105,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **A Rust repo cannot bend the map by what it plants in itself.** A crate
+  name is another crate of the repo only as Cargo would link it: the package's
+  own library, or the folder a `path` dependency points at (directly or through
+  `[workspace.dependencies]`). A stray `Cargo.toml` named `std`, or named after
+  a registry dependency, answers for nothing. The registry copy is read only
+  for a crate `Cargo.lock` records as coming from a registry, never for one the
+  manifest takes from `git` or a `path`; a vendored folder must be the locked
+  version and hold its library; a relative `CARGO_HOME` is ignored. Glob
+  imports that import each other, a `use` list nested thousands deep and two
+  facade crates that re-export each other all end, and cost only themselves.
 - **A Terraform module source is never shown or stored with credentials.** The
   user part of a URL and every query parameter but a plain `ref` are dropped
   before a source is cached or printed.

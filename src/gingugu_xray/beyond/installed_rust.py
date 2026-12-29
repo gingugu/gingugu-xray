@@ -5,28 +5,36 @@ Where a crate's source is, found by reading and by running nothing:
 - a ``path`` dependency in the repo's ``Cargo.toml`` (``lib = { path = "../lib" }``):
   that folder, when it is a sibling checkout X-ray may read anyway;
 - ``vendor/<crate>`` in the repo (``cargo vendor``), when its own ``Cargo.toml``
-  names the crate;
+  names the crate at the locked version and its library is there;
 - Cargo's registry source: ``$CARGO_HOME/registry/src/<index>/<crate>-<version>``
-  (``~/.cargo`` when the variable is unset), at the one version the repo's
-  ``Cargo.lock`` records. A crate the lock holds at two versions is followed as
-  neither: the lock does not say here which one a given call lands in.
+  (``~/.cargo`` when the variable is unset or not absolute), at the one version
+  the repo's ``Cargo.lock`` records as coming from a registry. A crate the lock
+  holds at two versions is followed as neither: the lock does not say here which
+  one a given call lands in.
 
-A crate folder is believed only when its own ``Cargo.toml`` names that crate.
-What it depends on in turn is read from that manifest, like any checkout's.
+A dependency the manifest takes from ``git`` or from a ``path`` is never looked
+for in the registry, whatever version it carries: the registry copy of that name
+is other code. A crate folder is believed only when its own ``Cargo.toml`` names
+that crate. What it depends on in turn is read from that manifest, like any
+checkout's.
 """
 
 from __future__ import annotations
 
 import os
 import re
+import tomllib
 from pathlib import Path
 
-from .. import dep_cargo
 from . import installed as ins
 from . import siblings
 
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MAX_INDEXES = 8  # registry indexes under one CARGO_HOME
+MAX_LOCK_BYTES = 4_000_000
+MAX_ROWS = 20_000  # `[[package]]` rows, and dependency keys, read for one plan
+_FROM_REGISTRY = ("registry+", "sparse+")
+_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 
 
 def _norm(name: str) -> str:
@@ -35,7 +43,7 @@ def _norm(name: str) -> str:
 
 def cargo_home() -> Path:
     given = os.environ.get("CARGO_HOME")
-    return Path(given) if given else Path.home() / ".cargo"
+    return Path(given) if given and os.path.isabs(given) else Path.home() / ".cargo"
 
 
 def _named(folder: Path) -> str | None:
@@ -44,26 +52,54 @@ def _named(folder: Path) -> str | None:
     return _norm(name) if isinstance(name, str) and _NAME.fullmatch(name) else None
 
 
+def _tables(doc: dict) -> list[dict]:
+    found = [doc.get(k) for k in _TABLES]
+    found.append(siblings.table(doc, "workspace", "dependencies"))
+    targets = doc.get("target")
+    for target in targets.values() if isinstance(targets, dict) else ():
+        found += [target.get(k) for k in _TABLES] if isinstance(target, dict) else []
+    return [t for t in found if isinstance(t, dict)]
+
+
+def _lock(folder: Path) -> list[dict]:
+    path = folder / "Cargo.lock"
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_LOCK_BYTES:
+            return []
+        rows = tomllib.loads(path.read_bytes().decode("utf-8")).get("package")
+    except (OSError, ValueError, RecursionError):
+        return []
+    return [r for r in rows[:MAX_ROWS] if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def _plan(env: ins.Installed) -> dict:
+    """``versions``: crate -> {version: name as the lock spells it}, registry rows only.
+    ``paths``: crate -> the folder a ``path`` dependency points at. ``elsewhere``: crates
+    some manifest takes from ``git`` or a ``path``, so never from the registry."""
     if "rust" not in env.memo:
-        versions: dict[str, dict[str, str]] = {}  # crate -> {version: name as the lock spells it}
+        versions: dict[str, dict[str, str]] = {}
         paths: dict[str, Path] = {}
+        elsewhere: set[str] = set()
         for folder in env.manifest_dirs("Cargo.toml"):
-            for row in siblings.declared(folder, own=False):
-                spec = row.spec.split(" ")[-1] if row.eco == "rust" else ""
-                if spec.startswith("path:"):
-                    real = row.spec.split(" ", 1)[0].removeprefix("package:")
-                    name = real if row.spec.startswith("package:") else row.name
-                    paths.setdefault(_norm(name), folder / spec[len("path:") :])
-            lock = siblings.read(folder / "Cargo.lock")
-            try:
-                rows = dep_cargo.cargo_lock(lock.decode("utf-8"), "Cargo.lock") if lock else []
-            except (ValueError, RecursionError):
-                rows = []
-            for name, ver, _deps in rows:
-                if _NAME.fullmatch(name):
-                    versions.setdefault(_norm(name), {})[ver] = name
-        env.memo["rust"] = {"versions": versions, "paths": paths}
+            for table in _tables(siblings.toml(folder / "Cargo.toml")):
+                for key, spec in list(table.items())[:MAX_ROWS]:
+                    if not isinstance(key, str) or not isinstance(spec, dict):
+                        continue
+                    real = spec.get("package")
+                    name = _norm(real if isinstance(real, str) else key)
+                    if isinstance(spec.get("path"), str):
+                        paths.setdefault(name, folder / spec["path"])
+                    if "path" in spec or "git" in spec:
+                        elsewhere.add(name)
+            for row in _lock(folder):
+                name, ver, source = row.get("name"), row.get("version"), row.get("source")
+                if not isinstance(name, str) or not _NAME.fullmatch(name):
+                    continue
+                from_registry = isinstance(source, str) and source.startswith(_FROM_REGISTRY)
+                # A row from anywhere else still counts as a version: two of them is two.
+                held = versions.setdefault(_norm(name), {})
+                held[str(ver)] = name if from_registry else ""
+        env.memo["rust"] = {"versions": versions, "paths": paths, "elsewhere": elsewhere}
     return env.memo["rust"]
 
 
@@ -76,6 +112,17 @@ def _indexes() -> list[Path]:
     return found[:MAX_INDEXES]
 
 
+def _is(folder: Path, want: str, ver: str) -> bool:
+    """Whether ``folder`` is crate ``want`` at ``ver`` with its library in it."""
+    data = siblings.toml(folder / "Cargo.toml")
+    if _named(folder) != want or siblings.table(data, "package", "version") != ver:
+        return False
+    lib = siblings.table(data, "lib", "path")
+    ok = isinstance(lib, str) and lib and "\\" not in lib and not lib.startswith("/")
+    lib = lib if ok and ".." not in lib.split("/") else "src/lib.rs"
+    return ins.plain(folder, (folder / lib).parent) and siblings.any_file(folder / lib)
+
+
 def find(env: ins.Installed, declared: str, package: str, origin: Path, call) -> ins.Copy | None:
     want = _norm(declared)
     if not _NAME.fullmatch(declared.strip()):
@@ -84,19 +131,17 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
     pointed = plan["paths"].get(want)
     if pointed is not None:
         return ins.local_checkout(env, pointed, "path", f"rust:{want}")
-    for child in sorted((env.home / "vendor").glob(f"{declared.strip()}*"))[:16]:
-        if ins.plain(env.home, child) and _named(child) == want:
-            ver = siblings.table(siblings.toml(child / "Cargo.toml"), "package", "version")
-            label = f"vendored: {declared.strip()} {ins.version(ver)}"
-            return ins.Copy(child, label, f"rust:vendor:{want}@{ins.version(ver)}")
     held = plan["versions"].get(want, {})
-    if len(held) != 1:
-        return None  # not in the lock, or there at more than one version
+    if want in plan["elsewhere"] or len(held) != 1:
+        return None  # from git, not in the lock, or there at more than one version
     [(ver, name)] = held.items()
-    if ins.version(ver) == "?":
-        return None
+    if not name or ins.version(ver) == "?":
+        return None  # the lock's one row is not from a registry
+    for child in sorted((env.home / "vendor").glob(f"{name}*"))[:16]:
+        if ins.plain(env.home, child) and _is(child, want, ver):
+            return ins.Copy(child, f"vendored: {name} {ver}", f"rust:vendor:{want}@{ver}")
     for index in _indexes():
         folder = index / f"{name}-{ver}"
-        if ins.plain(index, folder) and _named(folder) == want:
+        if ins.plain(index, folder) and _is(folder, want, ver):
             return ins.Copy(folder, f"installed: {name} {ver}", f"rust:{name}@{ver}")
     return None

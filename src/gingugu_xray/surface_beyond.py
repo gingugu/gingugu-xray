@@ -259,6 +259,7 @@ class _Checkout:
             if nodes is None:  # not a call after all (a Go type conversion): nothing to count
                 self._reach[key] = ([], [])
             elif not nodes:  # no definition here: perhaps one this checkout passes on
+                self._reach[key] = None  # until answered: two facades may name each other
                 self._reach[key] = redirect.follow(self, reader, package, spec, name)
             else:
                 start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))

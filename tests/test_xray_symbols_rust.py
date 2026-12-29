@@ -175,7 +175,7 @@ def test_calls_that_leave_the_crate_are_external_and_the_rest_unresolved():
 def test_another_crate_of_the_repo_resolves_by_its_import_name():
     manifests = {
         "core/Cargo.toml": '[package]\nname = "my-core"\nversion = "0.1.0"\n',
-        "cli/Cargo.toml": '[package]\nname = "cli"\nversion = "0.1.0"\n',
+        "cli/Cargo.toml": '[package]\nname = "cli"\nversion = "0.1.0"\n[dependencies]\nmy-core = { path = "../core" }\n',
     }
     sym = _sym(
         {

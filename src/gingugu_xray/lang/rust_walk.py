@@ -62,8 +62,8 @@ class Uses:
         self.dropped = 0
         self.vis = ""  # of the declaration being added: "pub", "crate" or ""
 
-    def add(self, inline: list[str], node, prefix: list[str]) -> None:
-        if node is None or len(self.out) >= MAX_RECS:
+    def add(self, inline: list[str], node, prefix: list[str], depth: int = 0) -> None:
+        if node is None or len(self.out) >= MAX_RECS or depth > MAX_SEGMENTS:
             self.dropped += 1
             return
         t = node.type
@@ -81,10 +81,10 @@ class Uses:
                 self.dropped += 1
                 return
             for child in self._items(node.child_by_field_name("list")):
-                self.add(inline, child, [*prefix, *(head or [])])
+                self.add(inline, child, [*prefix, *(head or [])], depth + 1)
         elif t == "use_list":
             for child in self._items(node):
-                self.add(inline, child, prefix)
+                self.add(inline, child, prefix, depth + 1)
         else:
             self.dropped += 1
 

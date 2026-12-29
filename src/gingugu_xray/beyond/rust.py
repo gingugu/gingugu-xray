@@ -40,7 +40,9 @@ class RustReader(Declaring):
         if not found.spec.startswith("package:"):
             return found.name
         real = found.spec.split(" ", 1)[0].removeprefix("package:")
-        memo[("rust.real", package)] = real  # `alias = { package = "real" }`: who to look for
+        # `alias = { package = "real" }`: who to look for. Kept as every name some checkout
+        # gave the alias, so one checkout's rename never replaces another's crate.
+        memo.setdefault(("rust.real", package), set()).add(self.same(real))
         return real
 
     def identity(self, root: Path) -> list[str]:
@@ -53,18 +55,20 @@ class RustReader(Declaring):
 
     def _lib(self, root: Path, package: str) -> str | None:
         """The library root of the one package in ``root`` named ``package``."""
-        want = self.same(memo.get(("rust.real", package), package))
-        found = [d for d, name in _packages(root) if self.same(name) == want]
+        want = {self.same(package), *memo.get(("rust.real", package), ())}
+        found = [d for d, name in _packages(root) if self.same(name) in want]
         if len(found) != 1:
             return None
         path = siblings.table(siblings.toml(root / found[0] / "Cargo.toml"), "lib", "path")
-        ok = isinstance(path, str) and path and not path.startswith("/") and ".." not in path
-        lib = path.replace("\\", "/") if ok else "src/lib.rs"
+        ok = isinstance(path, str) and path and not path.startswith("/") and "\\" not in path
+        lib = path if ok and ".." not in path.split("/") else "src/lib.rs"
         return f"{found[0]}/{lib}" if found[0] else lib
 
     def holds(self, root: Path, package: str) -> bool:
         lib = self._lib(root, package)
-        return lib is not None and siblings.any_file(root / lib)
+        if lib is None or not _real(root, str(Path(lib).parent)):
+            return False
+        return siblings.any_file(root / lib)
 
     def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
         lib = self._lib(root, package)
@@ -135,6 +139,19 @@ def _known(sym: Symbols, path: str, qual: str) -> bool:
     return qual in sym.defs.get(path, {}) or (path, qual) in sym.aliases
 
 
+def _real(root: Path, folder: str) -> bool:
+    """Whether ``folder`` under ``root`` is reached through no link."""
+    here = root
+    try:
+        for part in Path(folder).parts:
+            here = here / part
+            if part == ".." or here.is_symlink():
+                return False
+        return here.is_dir()
+    except OSError:
+        return False
+
+
 def _packages(root: Path) -> list[tuple[str, str]]:
     """``(directory, package name)`` of the package at ``root`` and of each workspace
     member: ``members`` entries are folders, or a folder and ``*`` for each one in it."""
@@ -154,17 +171,27 @@ def _packages(root: Path) -> list[tuple[str, str]]:
         else set()
     )
     folders: list[str] = []
-    for entry in members if isinstance(members, list) else ():
+    for entry in dict.fromkeys(
+        e for e in (members if isinstance(members, list) else ()) if isinstance(e, str)
+    ):
+        if len(folders) >= MAX_MEMBERS:
+            break
         if not isinstance(entry, str) or entry.startswith("/") or ".." in entry.split("/"):
             continue
         entry = entry.strip("/")
         if entry.endswith("/*"):
             base = entry[:-2]
+            if not _real(root, base):
+                continue
             folders += [f"{base}/{p.name}" for p in repo_id.entries(root / base) if p.is_dir()]
         elif "*" not in entry:
             folders.append(entry)
     for folder in dict.fromkeys(folders[:MAX_MEMBERS]):
-        name = siblings.table(siblings.toml(root / folder / "Cargo.toml"), "package", "name")
+        name = (
+            None
+            if folder in skipped or not _real(root, folder)
+            else siblings.table(siblings.toml(root / folder / "Cargo.toml"), "package", "name")
+        )
         if folder not in skipped and isinstance(name, str) and name.strip():
             found.append((folder, name.strip()))
     memo[key] = found

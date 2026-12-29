@@ -27,6 +27,10 @@ class Package:
     programs: list[str] = field(default_factory=list)  # bin roots
     side: list[str] = field(default_factory=list)  # tests, benches, examples
     deps: list[str] = field(default_factory=list)  # declared dependency import names
+    local: dict[str, str] = field(
+        default_factory=dict
+    )  # import name -> a `path` dependency's folder
+    shared: list[str] = field(default_factory=list)  # `name = { workspace = true }`
 
 
 def crate_name(raw: object) -> str | None:
@@ -58,12 +62,39 @@ def _table(data: object, key: str) -> dict:
     return found if isinstance(found, dict) else {}
 
 
-def _dep_names(data: dict) -> list[str]:
-    names: list[str] = []
+def _dep_tables(data: dict) -> list[dict]:
     tables = [_table(data, k) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
     for target in _table(data, "target").values():
         tables += [_table(target, k) for k in ("dependencies", "dev-dependencies")]
+    return tables
+
+
+def _paths(directory: str, tables: list[dict]) -> dict[str, str]:
+    """Import name -> the folder a ``path`` dependency points at, inside the repo."""
+    found: dict[str, str] = {}
     for table in tables:
+        for key, spec in list(table.items())[:MAX_TARGETS]:
+            name = crate_name(key)
+            where = _join(directory, spec.get("path")) if isinstance(spec, dict) else None
+            if name and where is not None:
+                found.setdefault(name, where)
+    return found
+
+
+def workspace_paths(path: str, data: bytes) -> dict[str, str]:
+    """What ``[workspace.dependencies]`` of the manifest ``path`` points at by ``path``."""
+    try:
+        doc = tomllib.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError, RecursionError):
+        return {}
+    parent = str(PurePosixPath(path).parent)
+    table = _table(_table(doc, "workspace"), "dependencies")
+    return _paths("" if parent == "." else parent, [table])
+
+
+def _dep_names(data: dict) -> list[str]:
+    names: list[str] = []
+    for table in _dep_tables(data):
         for key, spec in table.items():
             # `alias = { package = "real-name" }`: the code imports the alias.
             name = crate_name(key)
@@ -77,7 +108,7 @@ def read(path: str, data: bytes, files: set[str]) -> Package | None:
     exist among ``files``; None for a workspace-only or malformed manifest."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return None
     name = crate_name(_table(doc, "package").get("name"))
     if name is None:
@@ -85,6 +116,13 @@ def read(path: str, data: bytes, files: set[str]) -> Package | None:
     parent = str(PurePosixPath(path).parent)
     directory = "" if parent == "." else parent
     pkg = Package(directory, name, deps=_dep_names(doc))
+    pkg.local = _paths(directory, _dep_tables(doc))
+    pkg.shared = [
+        n
+        for table in _dep_tables(doc)
+        for key, spec in list(table.items())[:MAX_TARGETS]
+        if isinstance(spec, dict) and spec.get("workspace") is True and (n := crate_name(key))
+    ]
     lib = _table(doc, "lib")
     pkg.name = crate_name(lib.get("name")) or name
     root = _join(directory, lib.get("path") if isinstance(lib.get("path"), str) else "src/lib.rs")
@@ -115,6 +153,6 @@ def is_workspace(data: bytes) -> bool:
     """A manifest that only groups other packages: no crate of its own, and no fault."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return False
     return isinstance(doc.get("workspace"), dict) and "package" not in doc

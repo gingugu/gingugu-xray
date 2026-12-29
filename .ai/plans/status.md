@@ -38,16 +38,24 @@ Recently Completed. Note anything blocked, and on what. -->
     share is nobody's), a renamed dependency is matched under its real name, `locate` reads the module files
     and definitions from the aliases, `redirect` names what a facade passes on and `beyond/redirect.py`
     follows on from that checkout by what it declares. `beyond/installed_rust.py` reads a crate where Cargo put
-    it: the checkout a `path` dependency points at (a known sibling only), a `vendor/<crate>` folder the repo
-    does not track whose `Cargo.toml` names the crate, else `$CARGO_HOME/registry/src/<index>/<name>-<version>`
-    at the one version `Cargo.lock` records (no lock or two versions: not followed).
+    it: the checkout a `path` dependency points at (a known sibling only), else, at the one version `Cargo.lock`
+    records with a registry `source` (no lock, two versions, a `git` or `path` dependency: not followed), a
+    `vendor/<crate>` folder that is that crate at that version with its library, else
+    `$CARGO_HOME/registry/src/<index>/<name>-<version>` (an absolute `CARGO_HOME` only).
+  - Trust (`test_xray_rust_trust.py`): `rust_modules.resolve` takes a crate name for another crate of the
+    repo only through `Tree.deps` (the package's own lib, a `path` dependency, `[workspace.dependencies]`
+    by `path`; never a name in `STD`); `rust_symbols._Linker._glob` answers each (file, module, name) once and keeps 64
+    globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
+    not a crash; `_Checkout.reach` marks a redirect in progress so two facades end; a rename recorded by
+    one checkout (`rust.real`) adds a name to look for and replaces none; workspace members and `[lib] path`
+    reached through a link or a backslash are not read.
   - Measured (resolved / external / unresolved calls): ripgrep 4,384 / 2,313 / 2,606 before the macro and
     receiver work, 7,349 / 4,068 / 4,776 after; axum 1,710 / 2,654 / 3,507 before, 2,731 / 4,255 / 5,947 after
     (more calls are seen at all: every count rises). No linker failure. Every command and the read, edit and
     bash hooks ran on both.
   - Tests: `test_xray_lang_rust.py`, `test_xray_symbols_rust.py`, `_macros.py`, `_values.py`,
     `test_xray_surface_rust.py`, `_mounts.py`, `test_xray_surface_beyond_rust.py`, `_values.py`, `_reach.py`,
-    `test_xray_deps_rust.py`, `test_xray_rust_maps.py`, `test_xray_surface_installed_rust.py`.
+    `test_xray_deps_rust.py`, `test_xray_rust_maps.py`, `test_xray_surface_installed_rust.py`, `test_xray_rust_trust.py`.
 
 ## Recently Completed
 

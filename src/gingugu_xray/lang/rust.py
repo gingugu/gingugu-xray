@@ -73,14 +73,16 @@ class RustAdapter:
     def link(self, raws: dict[str, dict], manifests: dict[str, bytes]) -> LangResult:
         out = LangResult()
         files = set(raws)
-        packages = []
+        packages, shared = [], {}
         for mpath in sorted(manifests):
+            for name, where in rust_cargo.workspace_paths(mpath, manifests[mpath]).items():
+                shared.setdefault(name, where)
             pkg = rust_cargo.read(mpath, manifests[mpath], files)
             if pkg is not None:
                 packages.append(pkg)
             elif not rust_cargo.is_workspace(manifests[mpath]):
                 out.skipped.append((mpath, "malformed"))
-        tree = rust_modules.place(raws, packages)
+        tree = rust_modules.place(raws, packages, shared)
         entries = {r for p in packages for r in (p.lib, *p.programs) if r}
         for rel, raw in raws.items():
             if raw["err"]:

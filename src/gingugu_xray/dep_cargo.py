@@ -59,11 +59,17 @@ def _spec(value: object) -> str:
     return head + ("workspace" if value.get("workspace") is True else "")
 
 
-def _line(lines: list[str], name: str, start: int) -> int:
+MAX_SEARCHES = 64  # whole-file searches for a key not found where it should be
+
+
+def _line(lines: list[str], name: str, start: int, spent: list[int]) -> int:
     pattern = re.compile(rf"^\s*(?:\[[\w.\-\"' ()=]*\.)?[\"']?{re.escape(name)}[\"']?\s*[=\]]")
     for i in range(start, len(lines)):
         if pattern.match(lines[i]):
             return i + 1
+    if spent[0] >= MAX_SEARCHES:  # a key the text never spells (an escaped one): stop looking
+        return 1
+    spent[0] += 1
     for i, line in enumerate(lines):
         if pattern.match(line):
             return i + 1
@@ -84,11 +90,11 @@ def cargo_toml(text: str) -> list[Entry]:
     for target in targets.values() if isinstance(targets, dict) else ():
         if isinstance(target, dict):
             groups += [(target.get(k), dev, build) for k, dev, build in _TABLES]
-    at = 0
+    at, spent = 0, [0]
     for table, dev, build in groups:
         for name, value in table.items() if isinstance(table, dict) else ():
             if isinstance(name, str) and isinstance(value, (str, dict)):
-                at = _line(lines, name, at) - 1
+                at = _line(lines, name, at, spent) - 1
                 out.append(Entry(name, _spec(value), at + 1, dev, False, build))
     return out
 
@@ -111,7 +117,8 @@ def package_names(text: str) -> list[str]:
 def cargo_lock(text: str, path: str) -> list[tuple[str, str, tuple[str, ...]]]:
     """``(name, version, dependency names)`` per ``[[package]]`` of a ``Cargo.lock``."""
     out = []
-    for pkg in tomllib.loads(text).get("package", []):
+    listed = tomllib.loads(text).get("package", [])
+    for pkg in listed if isinstance(listed, list) else []:
         if not isinstance(pkg, dict) or not isinstance(pkg.get("name"), str):
             continue
         deps = pkg.get("dependencies")

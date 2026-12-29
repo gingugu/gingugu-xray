@@ -36,6 +36,7 @@ _PRELUDE = frozenset(
 )
 _MAKERS = frozenset("new default from with_capacity open create connect builder bind".split())
 MAX_HOPS = 4  # re-exports followed
+MAX_GLOBS = 64  # glob imports kept for one file
 Hit = tuple[str, str, str]  # ("n", file, qual) or ("e", crate path, name)
 
 
@@ -50,6 +51,7 @@ class _Linker:
         self.res = {rel: dict(map(tuple, s["results"])) for rel, s in syms.items()}
         self.binds: dict[str, dict[tuple[tuple, str], list[str]]] = {}
         self.globs: dict[str, list[tuple[tuple, list[str]]]] = {}
+        self._globbed: dict[tuple, Hit | None] = {}
         self.public: dict[str, list[tuple[tuple, str, list[str]]]] = {}  # `pub use`, by file
         self.local: dict[str, dict[tuple[str, str], list | None]] = {}
         self.methods: dict[str, dict[str, list[tuple[str, str]]]] = {}  # crate -> Type.m -> defs
@@ -64,7 +66,9 @@ class _Linker:
                 if vis == "pub":  # what another crate may reach through this file
                     self.public.setdefault(rel, []).append((key[0], key[1], path))
                 if glob:
-                    self.globs.setdefault(rel, []).append((tuple(inline), path))
+                    held = self.globs.setdefault(rel, [])
+                    if (tuple(inline), path) not in held and len(held) < MAX_GLOBS:
+                        held.append((tuple(inline), path))
                 elif alias != "_":
                     binds.setdefault(key, path)
             self.binds[rel] = binds
@@ -113,13 +117,20 @@ class _Linker:
         return self._landed(found, hops, rel)
 
     def _glob(self, rel: str, inline: tuple, name: str, hops: int) -> Hit | None:
-        for home, path in self.globs.get(rel, ()):
-            if home in (inline, ()):
-                found = rust_modules.resolve(self.tree, rel, list(home), [*path, name])
-                hit = self._landed(found, hops, rel) if found and found[0] == "file" else None
-                if hit is not None:
-                    return hit
-        return ("e", "", name) if name in _PRELUDE else None
+        """A bare name a glob import brought in. Asked once for each place and name:
+        globs that import each other would otherwise be walked again at every level."""
+        key = (rel, inline, name)
+        if key not in self._globbed:
+            self._globbed[key] = None  # being asked: a glob that leads back here finds nothing
+            for home, path in self.globs.get(rel, ()):
+                if home in (inline, ()):
+                    found = rust_modules.resolve(self.tree, rel, list(home), [*path, name])
+                    hit = self._landed(found, hops, rel) if found and found[0] == "file" else None
+                    if hit is not None:
+                        self._globbed[key] = hit
+                        break
+        hit = self._globbed[key]
+        return hit if hit is not None else (("e", "", name) if name in _PRELUDE else None)
 
     def _outside(self, rel: str, crate: str) -> bool:
         """Whether ``crate`` is a crate ``rel`` can name: the standard library, a

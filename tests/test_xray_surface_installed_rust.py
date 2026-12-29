@@ -14,6 +14,9 @@ from pathlib import Path
 import pytest
 
 from gingugu_xray import surface_tool
+from gingugu_xray.beyond import installed_rust
+
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 MAIN = "fn main() { handle(); }\n\nfn handle() { helper_lib::runner::go(); }\n"
 LIB = "pub mod runner;\n"
@@ -27,7 +30,9 @@ def _cargo(name: str, *deps: str, version: str = "0.1.0") -> str:
 
 def _lock(*packages: tuple[str, str]) -> str:
     return "version = 3\n" + "".join(
-        f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n' for name, version in packages
+        f'\n[[package]]\nname = "{name}"\nversion = "{version}"\n'
+        + ("" if name == "app" else f'source = "{REGISTRY}"\n')
+        for name, version in packages
     )
 
 
@@ -118,10 +123,53 @@ def test_a_vendored_crate_the_repo_does_not_track_wins_over_the_registry(home: P
     assert _exec(out)["beyond"]["path"] == "src/runner.rs"
 
 
-def test_a_vendored_crate_the_repo_tracks_is_part_of_the_repo(home: Path):
+def test_a_vendored_crate_the_repo_tracks_is_read_as_the_vendored_copy(home: Path):
     out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **VENDORED)))
-    assert _exec(out)["path"] == "vendor/helper-lib/src/runner.rs"
+    assert out["beyond"]["followed"] == {"helper_lib": "vendored: helper-lib 1.4.2"}
+
+
+def test_a_vendored_folder_at_another_version_or_with_no_library_is_not_the_crate(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    old = {**VENDORED, "vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.0.0")}
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **old)))
+    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+
+
+def test_a_vendored_manifest_with_no_source_does_not_hide_the_registry(home: Path, tmp_path):
+    _crate(home, "helper-lib", "1.4.2")
+    bare = {"vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.4.2")}
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **bare)))
+    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+
+
+@pytest.mark.parametrize(
+    "dep",
+    [
+        'helper-lib = { git = "https://example.invalid/fork" }',
+        'helper-lib = { version = "1", path = "../not a checkout" }',
+        'helper-lib = { version = "1", git = "https://example.invalid/fork" }',
+    ],
+)
+def test_the_registry_never_answers_for_a_git_or_path_dependency(home: Path, dep: str):
+    _crate(home, "helper-lib", "1.4.2")
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), dep=dep)))
     assert out["beyond"]["followed"] == {}
+    assert out["beyond"]["not_followed"] == {"helper_lib": 1}
+
+
+def test_a_lock_row_from_git_is_not_looked_for_in_the_registry(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    app = _app(home, ("helper-lib", "1.4.2"))
+    lock = (
+        (app / "Cargo.lock").read_text().replace(REGISTRY, "git+https://example.invalid/fork#abc")
+    )
+    (app / "Cargo.lock").write_text(lock)
+    assert surface_tool.answer(str(app))["beyond"]["followed"] == {}
+
+
+def test_a_relative_cargo_home_is_not_believed(home: Path, monkeypatch):
+    monkeypatch.setenv("CARGO_HOME", "cargo")
+    assert installed_rust.cargo_home() == Path.home() / ".cargo"
 
 
 def test_a_path_dependency_is_the_sibling_checkout_it_points_at(home: Path):

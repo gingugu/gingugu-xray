@@ -7,8 +7,12 @@ file otherwise), or wherever a literal ``#[path]`` says. A file no ``mod`` reach
 is the root of a crate of its own, so its layout still resolves.
 
 ``resolve`` answers what a path names from a given module: a file in this crate,
-a file in another crate of the repo (a library, by its import name), or a crate
-from outside. It never guesses: a path whose first segment is none of those is
+a file in another crate of the repo, or a crate from outside. Another crate of the
+repo is one Cargo would link: the package's own library, or the library in the
+folder a ``path`` dependency of that package points at (directly, or through
+``[workspace.dependencies]``). A folder that merely carries a ``Cargo.toml`` with
+the right name answers for nothing, and nothing in the repo is ``std``. It never guesses: a path whose first segment is none
+of those is
 external.
 """
 
@@ -33,7 +37,7 @@ class Tree:
     crate: dict[str, str] = field(default_factory=dict)  # file -> its crate's root file
     mod: dict[str, Mod] = field(default_factory=dict)  # file -> module path in that crate
     files: dict[str, dict[Mod, str]] = field(default_factory=dict)  # root -> module -> file
-    libs: dict[str, str] = field(default_factory=dict)  # import name -> library root
+    deps: dict[str, dict[str, str]] = field(default_factory=dict)  # package folder -> name -> lib
     edges: list[tuple[str, str]] = field(default_factory=list)  # (file, child module file)
     missing: int = 0  # `mod x;` with no file behind it
     owner: dict[str, Package] = field(default_factory=dict)  # root -> its package
@@ -77,12 +81,32 @@ def _grow(tree: Tree, raws: dict[str, dict], root: str) -> None:
                 queue.append(child)
 
 
-def place(raws: dict[str, dict], packages: list[Package]) -> Tree:
-    """Every file's crate and module path, from the packages' roots outward."""
-    tree = Tree()
+def _linked(packages: list[Package], shared: dict[str, str]) -> dict[str, dict[str, str]]:
+    """For each package folder: the import names that are a library of this repo."""
+    at = {p.directory: p for p in packages if p.lib}
+    out: dict[str, dict[str, str]] = {}
     for pkg in packages:
+        table: dict[str, str] = {}
+        asked = {**{n: shared[n] for n in pkg.shared if n in shared}, **pkg.local}
+        for name, where in asked.items():
+            lib = at.get(where)
+            if lib is not None:
+                table.setdefault(name, lib.lib)
+                table.setdefault(lib.name, lib.lib)  # `[lib] name`: what the code writes
         if pkg.lib:
-            tree.libs.setdefault(pkg.name, pkg.lib)
+            table[pkg.name] = pkg.lib
+        out[pkg.directory] = {n: lib for n, lib in table.items() if n not in STD}
+    return out
+
+
+def place(
+    raws: dict[str, dict], packages: list[Package], shared: dict[str, str] | None = None
+) -> Tree:
+    """Every file's crate and module path, from the packages' roots outward.
+    ``shared``: what ``[workspace.dependencies]`` points at by ``path``."""
+    tree = Tree()
+    tree.deps = _linked(packages, shared or {})
+    for pkg in packages:
         for root in (pkg.lib, *pkg.programs, *pkg.side):
             if root and root in raws and root not in tree.crate:
                 tree.owner[root] = pkg
@@ -104,6 +128,8 @@ def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple |
         return None
     table, here = tree.files[root], (*tree.mod[rel], *inline)
     first, rest = path[0], list(path[1:])
+    owner = tree.owner.get(root)
+    lib = tree.deps.get(owner.directory, {}).get(first) if owner is not None else None
     if first == "crate":
         base: Mod = ()
     elif first == "self":
@@ -114,9 +140,11 @@ def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple |
             base, rest = base[:-1], rest[1:]
     elif (*here, first) in table:
         base, rest = here, list(path)
-    elif first in tree.libs and tree.libs[first] != root:
-        root, table, base = tree.libs[first], tree.files[tree.libs[first]], ()
-    elif first in tree.libs:  # the crate naming itself: `use my_crate::x` in its own lib
+    elif lib is not None and lib != root:
+        if lib not in tree.files:  # its file was claimed by another crate's `#[path]`
+            return None
+        root, table, base = lib, tree.files[lib], ()
+    elif lib is not None:  # the crate naming itself: `use my_crate::x` in its own lib
         base = ()
     elif (first,) in table and first not in STD:  # 2015 edition: paths start at the root
         base, rest = (), list(path)
