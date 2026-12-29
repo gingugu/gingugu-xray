@@ -15,6 +15,7 @@ from .. import repo_id
 from ..lang import golang
 from ..symbols import Symbols
 from ..symbols_model import Node
+from ..symbols_out import RETURN
 from . import Declaring, siblings
 
 _TEST = "_test.go"
@@ -57,6 +58,23 @@ class GoReader(Declaring):
         rel = self._directory(root, spec)
         if rel is None or not name:
             return []
+        made, _, method = name.partition(f".{RETURN}.")
+        node = self._in_package(sym, rel, made)
+        if node is None or not method:
+            return [node] if node else []
+        # ``New.return.Do``: the method ``Do`` of the type the function ``New`` returns,
+        # which may sit in any file of the type's own package directory.
+        kind = sym.aliases.get((node[0], f"{made}.{RETURN}"))
+        node = (
+            self._in_package(sym, kind[0].rpartition("/")[0], f"{kind[1]}.{method}")
+            if kind
+            else None
+        )
+        return [node] if node else []
+
+    @staticmethod
+    def _in_package(sym: Symbols, rel: str, name: str) -> Node | None:
+        """The one definition ``name`` among the non-test files of directory ``rel``."""
         found = [
             path
             for path, defs in sym.defs.items()
@@ -65,7 +83,7 @@ class GoReader(Declaring):
             and path.rpartition("/")[0] == rel
             and name in defs
         ]
-        return [(found[0], name)] if len(found) == 1 else []
+        return (found[0], name) if len(found) == 1 else None
 
     def shown(self, spec: str, name: str) -> str:
         return f"{spec}.{name}"

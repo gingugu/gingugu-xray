@@ -279,6 +279,7 @@ class _Linker:
         col.finish()
         go_flow.link(self, out, _EXT)
         out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = self.outs.aliases()
         TestOnly(self).prune(out)  # no dispatch to a double only tests build
         return out
 

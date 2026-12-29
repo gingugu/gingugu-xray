@@ -289,3 +289,48 @@ def test_a_checkout_with_two_languages_follows_both(app: Path):
     }
     reached = {(r["sink"], r["symbol"]) for e in out["entries"] for r in e["reach"]}
     assert {("subprocess.run", "handle"), ("os/exec.Command", "handle")} <= reached
+
+
+FACTORY_APP = """\
+package main
+
+import "github.com/acme/lib/util"
+
+func made() {
+	c := util.New()
+	c.Send()
+}
+
+func main() {
+	made()
+}
+"""
+FACTORY = """\
+package util
+
+func New() *Client { return &Client{} }
+"""
+CLIENT = """\
+package util
+
+import "os/exec"
+
+type Client struct{}
+
+func (c *Client) Send() error {
+	return exec.Command("true").Run()
+}
+"""
+
+
+def test_a_method_on_what_the_other_modules_constructor_returns_is_followed(app: Path):
+    """``c := util.New(); c.Send()``: the result type is declared in the other
+    module, whose own graph says what ``New`` returns - in another file, too."""
+    _lib(app, **{"util/factory.go": FACTORY, "util/client.go": CLIENT})
+    (app / "main.go").write_text(FACTORY_APP)
+    subprocess.run(["git", "add", "-A"], cwd=app, check=True, capture_output=True)
+    out = surface_tool.answer(str(app))
+    sent = _reaches(out)[("os/exec.Command", "made")]["beyond"]
+    assert sent["call"] == f"{LIB}/util.New.return.Send"
+    assert (sent["path"], sent["line"]) == ("util/client.go", 8)
+    assert out["beyond"]["unresolved"] == {}

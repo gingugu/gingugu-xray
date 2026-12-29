@@ -14,9 +14,12 @@ shapes static reading can prove:
 
 Each is handed to ``Collector.leave`` as ``(import path, "Type.Method")``.
 
-Not known here, so not handed over: a value made by a function of the other
-module (``c := pkg.New()``: the result type is declared in that module, not this
-one), a variable of the other module (``pkg.Var.M()``), an interface or a field
+A value made by a function of the other module (``c := pkg.New(); c.Do()``) is
+handed over as ``(import path, "New.return.Do")``: the result type is declared
+in that module, whose own graph says what ``New`` returns (``aliases``).
+
+Not known here, so not handed over: a variable of the other module
+(``pkg.Var.M()``), an interface or a field
 of a type from another module, a chain more than one method past its root, and
 a value whose type two declarations disagree on. A catalogued sink stays a sink
 and is never also an out.
@@ -25,6 +28,8 @@ and is never also an out.
 from __future__ import annotations
 
 from .. import surface_catalog as cat
+from ..symbols_alias import MAX_ALIASES
+from ..symbols_out import RETURN
 from ..symbols_walk import MODULE
 
 _EXT = "external"
@@ -66,9 +71,13 @@ class GoOuts:
         if x == "":
             return self._result(package_of[rel], y)
         path = L.imports[rel].get(x)
-        if path is not None:  # a package function: only the repo's declares its result here
+        if path is not None:  # a package function: the repo's own declares its result here
             pk = L._package(rel, path)
-            return self._result(pk, y) if isinstance(pk, tuple) else None
+            if isinstance(pk, tuple):
+                return self._result(pk, y)
+            # Another module's: its result is declared there (``aliases`` below, read by
+            # the checkout that provides it). Kept as "whatever ``path.y`` returns".
+            return ("ret", path, y) if pk == _EXT else None
         recv = self._recv(rel, caller, x, depth + 1)
         return self._result(recv[1], f"{recv[2]}.{y}") if recv and recv[0] == "sym" else None
 
@@ -92,7 +101,23 @@ class GoOuts:
 
     @staticmethod
     def _out(ty: Ty, method: str) -> tuple[str, str] | None:
+        if ty and ty[0] == "ret":  # a method on what another module's function returns
+            return (ty[1], f"{ty[2]}.{RETURN}.{method}")
         return (ty[1], f"{ty[2]}.{method}") if ty and ty[0] == "ext" else None
+
+    def aliases(self) -> dict:
+        """``(file, "Func.return") -> (file, "Type")`` for every repo function or method
+        whose declared first result is a repo type: what a checkout calling
+        ``pkg.New().Do()`` needs to find ``Do`` (``Symbols.aliases``)."""
+        L, out = self.L, {}
+        package_of = L.key
+        for rel, defs in L.out.defs.items():
+            for qual, row in defs.items():
+                ty = self._result(package_of[rel], qual) if row[0] != "class" else None
+                found = L._find(ty[1], ty[2]) if ty and ty[0] == "sym" else None
+                if found and len(out) < MAX_ALIASES:
+                    out[(rel, f"{qual}.{RETURN}")] = (found[1], ty[2])
+        return out
 
     # --- what the linker calls, once per record -------------------------------------
 
