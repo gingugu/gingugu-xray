@@ -31,13 +31,19 @@ def _parser():
 
 
 def is_test(path: str) -> bool:
-    """A Rust test file, by Cargo's layout and the usual names: anything under a
-    ``tests`` or ``benches`` directory, ``tests.rs``, ``*_test.rs``, ``*_tests.rs``."""
+    """A Rust test file, by Cargo's layout. ``is_test`` sees a path alone, so it reads
+    the layout from it: a package's ``tests`` and ``benches`` directories sit beside
+    its ``src``, never inside it, so those names count only above any ``src``. Inside
+    ``src`` a test is what the convention names one: ``tests.rs``, a ``tests``
+    module's folder, ``*_test.rs`` and ``*_tests.rs`` (a ``benches`` folder there is
+    an ordinary module). An inline ``#[cfg(test)] mod`` is part of its source file."""
     parts = path.split("/")
-    name = parts[-1]
+    folders, name = parts[:-1], parts[-1]
+    above = folders[: folders.index("src")] if "src" in folders else folders
     return (
-        "tests" in parts[:-1]
-        or "benches" in parts[:-1]
+        "tests" in above
+        or "benches" in above
+        or "tests" in folders  # under src: the folder of a `mod tests;`
         or name == "tests.rs"
         or name.endswith(("_test.rs", "_tests.rs"))
     )

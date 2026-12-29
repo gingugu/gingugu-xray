@@ -151,3 +151,15 @@ def test_cargo_lock_gives_versions_and_the_graph():
     assert dep_locks.closure(locks, "rust", "serde") == {"serde-derive"}
     assert dep_locks.locked({"Cargo.lock": b"not [toml"}) == []
     assert dep_cargo.same("serde-derive", "serde_derive")
+
+
+def test_a_bare_path_head_in_a_file_with_a_glob_import_names_no_crate():
+    """``use super::*;`` brings in whatever the parent has, modules included: a
+    ``util::`` after it may be the parent's module, and a crate that is not
+    declared could not compile anyway."""
+    from gingugu_xray import dep_cargo
+
+    text = "use super::*;\nuse serde::Serialize;\nfn f() { util::helper(); serde_json::to_string(&1); }\n"
+    assert dep_cargo.imports(text) == ["serde"]
+    plain = "use serde::Serialize;\nfn f() { serde_json::to_string(&1); }\n"
+    assert dep_cargo.imports(plain) == ["serde", "serde_json"]  # no glob: a bare head is a crate

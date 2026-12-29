@@ -95,3 +95,14 @@ def test_a_function_the_test_harness_or_a_linker_calls_is_not_dead():
     assert conv("src/lib.rs", "tests.waits", "function", 7, text, set())
     assert conv("src/lib.rs", "exported", "function", 11, text, set())
     assert not conv("src/lib.rs", "tests.helper", "function", 8, text, set())
+
+
+def test_a_rust_test_file_is_one_by_cargos_layout_not_by_any_folder_name():
+    from gingugu_xray.lang import is_test
+
+    tests = ("tests/it.rs", "crates/x/tests/it.rs", "benches/b.rs", "crates/x/benches/b.rs")
+    tests += ("src/tests.rs", "src/a/tests.rs", "src/a/tests/case.rs", "src/parse_test.rs")
+    code = ("src/benches/mod.rs", "src/benches/sort.rs", "crates/x/src/benches.rs", "src/lib.rs")
+    code += ("src/contests.rs", "src/latest/mod.rs")
+    assert [p for p in tests if not is_test(p)] == []
+    assert [p for p in code if is_test(p)] == []

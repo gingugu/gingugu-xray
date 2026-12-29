@@ -127,6 +127,7 @@ def cargo_lock(text: str, path: str) -> list[tuple[str, str, tuple[str, ...]]]:
 _USE_STATEMENT = re.compile(r"\buse\s+([^;]{1,4000});")
 _MOD = re.compile(r"\bmod\s+([A-Za-z_]\w{0,63})")
 _WORD = re.compile(r"[A-Za-z_]\w*")
+_GLOB_OF = re.compile(r"([A-Za-z_]\w*)\s*::\s*\*")
 _PRIMITIVES = frozenset(
     "u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64 bool char str".split()
 )
@@ -163,6 +164,18 @@ def imports(text: str) -> list[str]:
     for statement in _USE_STATEMENT.findall(text):
         bound.update(_WORD.findall(statement))
     bound -= {name for _, name in heads}  # a crate named in a `use` is still that crate
-    paths = [(m.start(1), m.group(1)) for m in _HEAD.finditer(text) if m.group(1) not in bound]
+    # A glob import brings in names this file never spells, a parent's modules among them:
+    # after `use super::*;` a bare `util::` head may be one, so it names no crate.
+    # (`use Kind::*` is an enum's variants, not a module's names: its head is upper case.)
+    globbed = any(
+        not owner[:1].isupper()
+        for statement in _USE_STATEMENT.findall(text)
+        for owner in _GLOB_OF.findall(statement)
+    )
+    paths = [
+        (m.start(1), m.group(1))
+        for m in ([] if globbed else _HEAD.finditer(text))
+        if m.group(1) not in bound
+    ]
     # A crate name is lower case: `use Kind::*` brings in an enum's variants.
     return [n for _, n in sorted({*heads, *paths}) if n not in NOT_CRATES and n == n.lower()]
