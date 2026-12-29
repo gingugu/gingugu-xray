@@ -20,14 +20,13 @@ links it to the implementing methods, in ``Symbols.virtual``.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from .. import surface_link
 from ..symbols import Symbols
 from ..symbols_virtual import record
 from ..symbols_walk import MODULE
-from . import factory_link, go_flow
+from . import factory_link, go_flow, go_imports
 from .go_dispatch import GoDispatch
 from .go_symbols_orm import GoOrm
 from .go_symbols_out import GoOuts
@@ -40,17 +39,8 @@ _BUILTINS = frozenset(
     "complex real imag string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 "
     "uintptr byte rune float32 float64 complex64 complex128 bool error any".split()
 )
-_VERSION = re.compile(r"v\d+")
-
 Key = tuple[str, bool]  # (import path or "/dir", external-test package)
 Ty = tuple[Key, str] | str | None  # a named type, _EXT, or unknown
-
-
-def _default_name(path: str) -> str:
-    """What an import is called when no alias and no in-repo clause says: the last
-    segment, past a ``/vN`` major-version suffix."""
-    parts = path.split("/")
-    return parts[-2] if len(parts) > 1 and _VERSION.fullmatch(parts[-1]) else parts[-1]
 
 
 class _Linker:
@@ -107,12 +97,9 @@ class _Linker:
                 self.by_path[k[0]] = k
                 self.clause.setdefault(k[0], r["pkg"])
         for rel, r in self.raws.items():
-            names = {}
-            for alias, path in r["binds"]:
-                if alias in ("_", "."):
-                    continue
-                names[alias or self.clause.get(path) or _default_name(path)] = path
-            self.imports[rel] = names
+            own = self.key[rel]
+            taken = {*self.defs.get(own, ()), *self.pvars.get(own, ())}
+            self.imports[rel] = go_imports.names(r, self.clause, taken)
 
     # --- lookup -----------------------------------------------------------------------
 
@@ -273,6 +260,7 @@ class _Linker:
                 if (name := self.orm.kcall(rel, rec)) is not None:
                     col.call(rel, [rec[0], "a", rec[2], rec[3], rec[4]], None, name)
                 self.outs.kcall(col, rel, rec, name)
+            self.outs.deeps(col, rel, r)
             start = len(col.entries)
             col.close(rel, resolve, value)
             factory_link.attach(col, start, wrappers)

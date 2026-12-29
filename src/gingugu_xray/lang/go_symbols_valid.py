@@ -98,7 +98,16 @@ def is_chain(r: object) -> bool:
     return ok and _int(r[4])
 
 
+def is_deep(r: object) -> bool:
+    if not (isinstance(r, list) and len(r) == 5 and r[1] == "d"):
+        return False
+    parts = r[3].split(".") if isinstance(r[3], str) else []
+    ok = is_qual(r[0], module_ok=True) and ident(r[2]) and 3 <= len(parts) <= 6
+    return ok and all(map(ident, parts)) and _int(r[4])
+
+
 _OPTIONAL = {  # newer than the first cached walks: absent from an older record
+    "deeps": is_deep,
     "ifaces": go_symbols_iface.is_iface,
     "arities": go_symbols_iface.is_arity,
     "embeds": go_promote.is_embed,

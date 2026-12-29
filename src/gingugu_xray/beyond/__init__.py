@@ -27,6 +27,11 @@ the linker cannot say what in it is called. ``locate`` finds nothing for it, so
 it is counted and never followed. A linker hands one over rather than drop a
 call it knows leaves the repo.
 
+A reader may also offer two optional methods, used when present:
+``also_declared(root)`` adds declarations the manifests' plain reading misses
+(a Go ``replace``, a ``go.work``), and ``group(package)`` names what ``followed``
+lists a package under (a Go module holds many import paths).
+
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
 to ``siblings.MANIFESTS`` if ``dep_scan`` does not already read it.
@@ -71,10 +76,14 @@ class Reader(Protocol):
         """Whether ``root`` really contains ``package`` (files, not just a name)."""
         ...
 
-    def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
+    def locate(
+        self, root: Path, sym: Symbols, package: str, spec: str, name: str
+    ) -> list[Node] | None:
         """The definitions ``(path, qual)`` in ``sym`` that ``spec``/``name`` starts:
         one for a function, several for a reference that runs several (a module
-        that deploys handlers), none when it names no definition there.
+        that deploys handlers, an interface's implementers), an empty list when it
+        names no definition there (counted unresolved), and None when it turns out
+        not to be a call at all (a Go type conversion): neither followed nor counted.
         ``sym.aliases`` carries what a module re-exports and what a class inherits."""
         ...
 
