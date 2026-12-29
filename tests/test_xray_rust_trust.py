@@ -184,6 +184,17 @@ def test_a_glob_cut_short_once_is_still_answered_in_full():
     assert ("main", "src/real.rs", "run") in {(e[1], e[2], e[3]) for e in sym.edges}
 
 
+def test_a_file_no_manifest_names_has_its_packages_dependencies():
+    manifests = {
+        "Cargo.toml": APP + 'helper-lib = { path = "fixtures/helper-lib" }\n',
+        "fixtures/helper-lib/Cargo.toml": _pkg("helper-lib"),
+    }
+    sym = _sym({"tests/ui/pass/case.rs": CALL, **STUB}, manifests)
+    assert [(e[0], e[2], e[3]) for e in sym.edges] == [
+        ("tests/ui/pass/case.rs", "fixtures/helper-lib/src/runner.rs", "go")
+    ]
+
+
 # --- built to be slow, or to break --------------------------------------------------------
 
 

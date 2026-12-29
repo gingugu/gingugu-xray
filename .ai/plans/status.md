@@ -46,14 +46,14 @@ Recently Completed. Note anything blocked, and on what. -->
     repo only through `Tree.deps` (the package's own lib, a `path` dependency, the `[workspace.dependencies]`
     of the nearest workspace root by `path`; by the key under `package =`, else by the library's name; never a
     name in `STD` or one the package also takes from elsewhere); a root file belongs to the manifest whose folder
-    holds it, deepest first; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
+    holds it, deepest first, and a file no manifest names takes the nearest package's dependencies; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
     is carried as `rust_walk.ABSOLUTE`; `redirect.follow` passes a name through at most `MAX_CHAIN` facades; `rust_symbols._Linker._glob` answers each (file, module, name, hop) once, within 2,000,000 lookups a
     link, and keeps 64 globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
     not a crash; `_Checkout.reach` marks a redirect in progress so two facades end; a rename recorded by
     one checkout (`rust.real`) adds a name to look for and replaces none; workspace members and `[lib] path`
     reached through a link or a backslash are not read.
   - Measured (resolved / external / unresolved calls): ripgrep 4,384 / 2,313 / 2,606 before the macro and
-    receiver work, 7,349 / 4,068 / 4,776 after; axum 1,710 / 2,654 / 3,507 before, 2,731 / 4,255 / 5,947 after
+    receiver work, 7,349 / 4,067 / 4,777 after; axum 1,710 / 2,654 / 3,507 before, 2,731 / 4,232 / 5,945 after
     (more calls are seen at all: every count rises). No linker failure. Every command and the read, edit and
     bash hooks ran on both.
   - Tests: `test_xray_lang_rust.py`, `test_xray_symbols_rust.py`, `_macros.py`, `_values.py`,

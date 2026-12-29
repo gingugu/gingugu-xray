@@ -134,8 +134,16 @@ def place(raws: dict[str, dict], packages: list[Package], shared: dict | None = 
                 tree.owner[root] = pkg
                 _grow(tree, raws, root)
     rest = sorted(raws, key=lambda r: (PurePosixPath(r).name not in _ROOT_NAMES, r.count("/"), r))
+    nearest = sorted(packages, key=lambda p: -len(p.directory))
     for rel in rest:
         if rel not in tree.crate:
+            # A file no manifest names (a fixture, a script) is built with the package
+            # whose folder holds it: that package's dependencies are its own.
+            home = next(
+                (p for p in nearest if not p.directory or rel.startswith(p.directory + "/")), None
+            )
+            if home is not None:
+                tree.owner[rel] = home
             _grow(tree, raws, rel)
     return tree
 
