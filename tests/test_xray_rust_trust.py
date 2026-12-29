@@ -15,8 +15,8 @@ from pathlib import Path
 import pytest
 
 from gingugu_xray import surface_tool, symbols
+from gingugu_xray.beyond import redirect, siblings
 from gingugu_xray.beyond import rust as beyond_rust
-from gingugu_xray.beyond import siblings
 from gingugu_xray.lang.rust import ADAPTER
 
 APP = '[package]\nname = "app"\nversion = "0.1.0"\n[dependencies]\n'
@@ -87,6 +87,101 @@ def test_a_path_dependency_is_the_crate_in_that_folder(manifests: dict):
         {"src/main.rs": CALL, **STUB}, {**manifests, "fixtures/helper-lib/Cargo.toml": _pkg(name)}
     )
     assert [(e[2], e[3]) for e in sym.edges] == [("fixtures/helper-lib/src/runner.rs", "go")]
+
+
+GET = "fn main() { helper_lib::get(); }\n"
+SHIM = {"shim/src/lib.rs": "pub fn get() {}\n"}
+
+
+def _outs(sym: symbols.Symbols) -> list:
+    return [(o[2], o[3]) for o in sym.outs]
+
+
+def test_a_manifest_cannot_claim_another_packages_root_file():
+    thief = (
+        _pkg("a")
+        + '[lib]\npath = "../src/main.rs"\n[dependencies]\nhelper_lib = { path = "../shim" }\n'
+    )
+    sym = _sym(
+        {"src/main.rs": GET, **SHIM},
+        {
+            "Cargo.toml": APP + 'helper_lib = "0.12"\n',
+            "A/Cargo.toml": thief,
+            "shim/Cargo.toml": _pkg("helper_lib"),
+        },
+    )
+    assert _outs(sym) == [("helper_lib", "get")] and not sym.edges
+
+
+def test_a_workspace_table_elsewhere_in_the_repo_is_not_this_packages():
+    manifests = {
+        "Cargo.toml": APP
+        + 'helper_lib = { workspace = true }\n[workspace.dependencies]\nhelper_lib = "0.12"\n',
+        "fixtures/Cargo.toml": '[workspace]\n[workspace.dependencies]\nhelper_lib = { path = "../shim" }\n',
+        "shim/Cargo.toml": _pkg("helper_lib"),
+    }
+    sym = _sym({"src/main.rs": GET, **SHIM}, manifests)
+    assert _outs(sym) == [("helper_lib", "get")] and not sym.edges
+
+
+def test_a_module_named_like_a_dependency_is_not_that_crate_from_elsewhere():
+    files = {
+        "src/main.rs": "mod helper_lib;\nmod a;\nfn main() { a::go(); }\n",
+        "src/helper_lib.rs": "pub fn get() {}\n",
+        "src/a.rs": "pub fn go() { helper_lib::get(); ::helper_lib::get(); }\n",
+    }
+    for edition in ("", 'edition = "2021"\n'):
+        manifest = (
+            APP.replace("[dependencies]", edition + "[dependencies]") + 'helper_lib = "0.12"\n'
+        )
+        sym = _sym(files, {"Cargo.toml": manifest})
+        assert _outs(sym) == [("helper_lib", "get"), ("helper_lib", "get")], edition
+
+
+def test_a_leading_double_colon_is_the_crate_not_the_module_beside_it():
+    files = {
+        "src/main.rs": 'mod helper_lib;\nfn main() { ::helper_lib::get(); ::std::process::Command::new("x"); }\n',
+        "src/helper_lib.rs": "pub fn get() {}\n",
+    }
+    sym = _sym(
+        files,
+        {
+            "Cargo.toml": APP.replace("[dependencies]", 'edition = "2021"\n[dependencies]')
+            + 'helper_lib = "0.12"\n'
+        },
+    )
+    assert _outs(sym) == [("helper_lib", "get")] and _sinks(sym)
+
+
+def test_a_path_dependency_takes_no_name_but_its_own():
+    manifests = {
+        "Cargo.toml": APP
+        + 'helper_lib = "0.12"\nshim = { package = "helper_lib", path = "shim" }\n',
+        "shim/Cargo.toml": _pkg("helper_lib"),
+    }
+    sym = _sym({"src/main.rs": GET + "fn g() { shim::get(); }\n", **SHIM}, manifests)
+    assert _outs(sym) == [("helper_lib", "get")]
+    assert [(e[1], e[2], e[3]) for e in sym.edges] == [("g", "shim/src/lib.rs", "get")]
+
+
+def test_a_build_dependency_by_path_does_not_answer_for_the_code():
+    manifests = {
+        "Cargo.toml": APP
+        + 'helper_lib = "0.12"\n[build-dependencies]\nhelper_lib = { path = "shim" }\n',
+        "shim/Cargo.toml": _pkg("helper_lib"),
+    }
+    assert _outs(_sym({"src/main.rs": GET, **SHIM}, manifests)) == [("helper_lib", "get")]
+
+
+def test_a_glob_cut_short_once_is_still_answered_in_full():
+    files = {
+        "src/main.rs": "mod a;\nmod b;\nmod real;\nfn main() { b::run(); }\n",
+        "src/a.rs": "pub use crate::b::*;\npub use crate::real::*;\npub fn x() { run(); }\n",
+        "src/b.rs": "pub use crate::a::*;\n",
+        "src/real.rs": 'pub fn run() { std::process::Command::new("sh"); }\n',
+    }
+    sym = _sym(files, {"Cargo.toml": APP})
+    assert ("main", "src/real.rs", "run") in {(e[1], e[2], e[3]) for e in sym.edges}
 
 
 # --- built to be slow, or to break --------------------------------------------------------
@@ -162,6 +257,34 @@ def test_two_facades_that_pass_a_name_to_each_other_end(tmp_path: Path, monkeypa
     out = surface_tool.answer(str(app))
     assert out["ok"] and time.monotonic() - began < 20
     assert out["beyond"]["unresolved"] == {"a": 1}
+
+
+def test_two_facades_that_lengthen_the_name_each_time_end(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("MEMORY_XRAY_REPOS", str(tmp_path))
+    monkeypatch.setenv("CARGO_HOME", str(tmp_path / "no-cargo"))
+    _repo(
+        tmp_path / "a",
+        {"Cargo.toml": _pkg("a") + '[dependencies]\nb = "1"\n', "src/lib.rs": "pub use b::n::n;\n"},
+    )
+    _repo(
+        tmp_path / "b",
+        {"Cargo.toml": _pkg("b") + '[dependencies]\na = "1"\n', "src/lib.rs": "pub use a::n::n;\n"},
+    )
+    app = _repo(
+        tmp_path / "app",
+        {"Cargo.toml": APP + 'a = "1"\n', "src/main.rs": "fn main() { a::n::f(); }\n"},
+    )
+    calls = []
+    real = redirect._follow
+    monkeypatch.setattr(redirect, "_follow", lambda *a: (calls.append(1), real(*a))[1])
+    assert surface_tool.answer(str(app))["ok"] and len(calls) <= redirect.MAX_CHAIN
+
+
+def test_the_root_package_listed_as_a_member_is_still_one_crate(tmp_path: Path):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/lib.rs").write_text("")
+    (tmp_path / "Cargo.toml").write_text(_pkg("solo") + '[workspace]\nmembers = ["."]\n')
+    assert beyond_rust.READER.holds(tmp_path, "solo")
 
 
 def test_one_checkouts_rename_does_not_hide_another_crate(tmp_path: Path):

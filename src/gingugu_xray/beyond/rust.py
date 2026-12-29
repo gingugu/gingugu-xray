@@ -179,6 +179,8 @@ def _packages(root: Path) -> list[tuple[str, str]]:
         if not isinstance(entry, str) or entry.startswith("/") or ".." in entry.split("/"):
             continue
         entry = entry.strip("/")
+        if entry in ("", "."):
+            continue  # the root package: listed already
         if entry.endswith("/*"):
             base = entry[:-2]
             if not _real(root, base):

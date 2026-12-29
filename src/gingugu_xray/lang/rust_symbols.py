@@ -14,8 +14,7 @@ A call resolves only through what static reading can prove:
 
 **A lower bound, by construction.** Every call is counted resolved, external
 (the standard library, a dependency, a prelude name) or unresolved, never
-guessed: a generic's method, a closure, a value typed by inference alone, and
-anything inside a macro's arguments stay unresolved or unseen.
+guessed: a generic's method, a closure, a value typed by inference stay unresolved.
 """
 
 from __future__ import annotations
@@ -36,7 +35,8 @@ _PRELUDE = frozenset(
 )
 _MAKERS = frozenset("new default from with_capacity open create connect builder bind".split())
 MAX_HOPS = 4  # re-exports followed
-MAX_GLOBS = 64  # glob imports kept for one file
+# glob imports and `pub use` rows kept for one file, glob lookups for one link
+MAX_GLOBS, MAX_PUBLIC, MAX_GLOB_LOOKUPS = 64, 4000, 2_000_000
 Hit = tuple[str, str, str]  # ("n", file, qual) or ("e", crate path, name)
 
 
@@ -51,7 +51,7 @@ class _Linker:
         self.res = {rel: dict(map(tuple, s["results"])) for rel, s in syms.items()}
         self.binds: dict[str, dict[tuple[tuple, str], list[str]]] = {}
         self.globs: dict[str, list[tuple[tuple, list[str]]]] = {}
-        self._globbed: dict[tuple, Hit | None] = {}
+        self._globbed, self._glob_room = {}, MAX_GLOB_LOOKUPS
         self.public: dict[str, list[tuple[tuple, str, list[str]]]] = {}  # `pub use`, by file
         self.local: dict[str, dict[tuple[str, str], list | None]] = {}
         self.methods: dict[str, dict[str, list[tuple[str, str]]]] = {}  # crate -> Type.m -> defs
@@ -64,7 +64,9 @@ class _Linker:
             for inline, path, alias, glob, vis in raw["uses"]:
                 key = (tuple(inline), "*" if glob else alias or path[-1])
                 if vis == "pub":  # what another crate may reach through this file
-                    self.public.setdefault(rel, []).append((key[0], key[1], path))
+                    shown = self.public.setdefault(rel, [])
+                    if len(shown) < MAX_PUBLIC and (key[0], key[1], path) not in shown[-MAX_GLOBS:]:
+                        shown.append((key[0], key[1], path))
                 if glob:
                     held = self.globs.setdefault(rel, [])
                     if (tuple(inline), path) not in held and len(held) < MAX_GLOBS:
@@ -117,18 +119,17 @@ class _Linker:
         return self._landed(found, hops, rel)
 
     def _glob(self, rel: str, inline: tuple, name: str, hops: int) -> Hit | None:
-        """A bare name a glob import brought in. Asked once for each place and name:
-        globs that import each other would otherwise be walked again at every level."""
-        key = (rel, inline, name)
+        """A bare name a glob import brought in: asked once for each place, name and
+        hop, within one link's ``MAX_GLOB_LOOKUPS``; past that it is unresolved."""
+        key = (rel, inline, name, hops)  # per hop: an answer cut short is not the full one
         if key not in self._globbed:
-            self._globbed[key] = None  # being asked: a glob that leads back here finds nothing
+            hit = None
             for home, path in self.globs.get(rel, ()):
-                if home in (inline, ()):
+                if hit is None and home in (inline, ()) and self._glob_room > 0:
+                    self._glob_room -= 1
                     found = rust_modules.resolve(self.tree, rel, list(home), [*path, name])
                     hit = self._landed(found, hops, rel) if found and found[0] == "file" else None
-                    if hit is not None:
-                        self._globbed[key] = hit
-                        break
+            self._globbed[key] = hit
         hit = self._globbed[key]
         return hit if hit is not None else (("e", "", name) if name in _PRELUDE else None)
 

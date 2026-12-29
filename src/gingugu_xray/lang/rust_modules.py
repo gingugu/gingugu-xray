@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import PurePosixPath
 
 from .rust_cargo import Package, _join
+from .rust_walk import ABSOLUTE
 
 Mod = tuple[str, ...]
 STD = frozenset({"std", "core", "alloc", "proc_macro", "test"})
@@ -80,32 +81,54 @@ def _grow(tree: Tree, raws: dict[str, dict], root: str) -> None:
                 queue.append(child)
 
 
-def _linked(packages: list[Package], shared: dict[str, str]) -> dict[str, dict[str, str]]:
-    """For each package folder: the import names that are a library of this repo."""
+def _workspace(shared: dict, directory: str) -> tuple[dict[str, str], set[str]]:
+    """The dependency table of the workspace ``directory`` is in: the nearest
+    manifest at or above it that has a ``[workspace]``."""
+    here = directory
+    while True:
+        if here in shared:
+            return shared[here]
+        if not here:
+            return {}, set()
+        here = here.rpartition("/")[0]
+
+
+def _linked(packages: list[Package], shared: dict) -> dict[str, dict[str, str]]:
+    """For each package folder: the names its code writes that are a library of this
+    repo. A dependency written with ``package =`` goes by its key, any other by the
+    library's own name; a name the package also takes from elsewhere stays outside."""
     at = {p.directory: p for p in packages if p.lib}
     out: dict[str, dict[str, str]] = {}
     for pkg in packages:
+        ours, ours_renamed = _workspace(shared, pkg.directory)
+        asked = {n: (ours[n], n in ours_renamed) for n in pkg.shared if n in ours}
+        asked.update({n: (where, n in pkg.renamed) for n, where in pkg.local.items()})
+        plain = set(pkg.deps) - set(asked)
         table: dict[str, str] = {}
-        asked = {**{n: shared[n] for n in pkg.shared if n in shared}, **pkg.local}
-        for name, where in asked.items():
+        for name, (where, renamed) in asked.items():
             lib = at.get(where)
-            if lib is not None:
-                table.setdefault(name, lib.lib)
-                table.setdefault(lib.name, lib.lib)  # `[lib] name`: what the code writes
-        if pkg.lib:
+            called = name if renamed else (lib.name if lib is not None else name)
+            if lib is not None and called not in plain and called not in STD:
+                table.setdefault(called, lib.lib)
+        if pkg.lib and pkg.name not in STD:
             table[pkg.name] = pkg.lib
-        out[pkg.directory] = {n: lib for n, lib in table.items() if n not in STD}
+        out[pkg.directory] = table
     return out
 
 
-def place(
-    raws: dict[str, dict], packages: list[Package], shared: dict[str, str] | None = None
-) -> Tree:
+def _old(owner: Package | None, first: str | None = None) -> bool:
+    """Whether a bare path may start at the crate root: the 2015 edition's rule, and
+    never for a name the package declares as a dependency."""
+    return owner is None or (owner.edition == "2015" and first not in owner.deps)
+
+
+def place(raws: dict[str, dict], packages: list[Package], shared: dict | None = None) -> Tree:
     """Every file's crate and module path, from the packages' roots outward.
-    ``shared``: what ``[workspace.dependencies]`` points at by ``path``."""
+    ``shared``: workspace folder -> what its ``[workspace.dependencies]`` points at.
+    A file two manifests name as a root is the deeper one's: the nearest manifest."""
     tree = Tree()
     tree.deps = _linked(packages, shared or {})
-    for pkg in packages:
+    for pkg in sorted(packages, key=lambda p: (-len(p.directory.split("/")) if p.directory else 0)):
         for root in (pkg.lib, *pkg.programs, *pkg.side):
             if root and root in raws and root not in tree.crate:
                 tree.owner[root] = pkg
@@ -128,6 +151,14 @@ def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple |
     table, here = tree.files[root], (*tree.mod[rel], *inline)
     first, rest = path[0], list(path[1:])
     owner = tree.owner.get(root)
+    absolute = first == ABSOLUTE  # `::a::b`: a crate, or the crate root in the 2015 edition
+    if absolute:
+        if not rest:
+            return None
+        if _old(owner, rest[0]) and (rest[0],) in table and rest[0] not in STD:
+            first = "crate"
+        else:
+            first, rest = rest[0], rest[1:]
     lib = tree.deps.get(owner.directory, {}).get(first) if owner is not None else None
     if first == "crate":
         base: Mod = ()
@@ -137,7 +168,7 @@ def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple |
         base = here[:-1]
         while rest and rest[0] == "super":
             base, rest = base[:-1], rest[1:]
-    elif (*here, first) in table:
+    elif not absolute and (*here, first) in table:
         base, rest = here, list(path)
     elif lib is not None and lib != root:
         if lib not in tree.files:  # its file was claimed by another crate's `#[path]`
@@ -145,7 +176,8 @@ def resolve(tree: Tree, rel: str, inline: list[str], path: list[str]) -> tuple |
         root, table, base = lib, tree.files[lib], ()
     elif lib is not None:  # the crate naming itself: `use my_crate::x` in its own lib
         base = ()
-    elif (first,) in table and first not in STD:  # 2015 edition: paths start at the root
+    elif not absolute and (first,) in table and first not in STD and _old(owner, first):
+        # 2015 edition: paths start at the root
         base, rest = (), list(path)
     else:
         return ("ext", first, rest)

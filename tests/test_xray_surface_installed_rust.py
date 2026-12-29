@@ -108,7 +108,9 @@ def test_a_registry_folder_must_be_the_crate_its_name_says(home: Path):
     assert out["beyond"]["followed"] == {}
 
 
+USED = '[source.crates-io]\nreplace-with = "vendored-sources"\n\n[source.vendored-sources]\ndirectory = "vendor"\n'
 VENDORED = {
+    ".cargo/config.toml": USED,
     "vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.4.2"),
     "vendor/helper-lib/src/lib.rs": LIB,
     "vendor/helper-lib/src/runner.rs": RUNNER,
@@ -137,7 +139,10 @@ def test_a_vendored_folder_at_another_version_or_with_no_library_is_not_the_crat
 
 def test_a_vendored_manifest_with_no_source_does_not_hide_the_registry(home: Path, tmp_path):
     _crate(home, "helper-lib", "1.4.2")
-    bare = {"vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.4.2")}
+    bare = {
+        ".cargo/config.toml": USED,
+        "vendor/helper-lib/Cargo.toml": _cargo("helper-lib", version="1.4.2"),
+    }
     out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **bare)))
     assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
 
@@ -155,6 +160,21 @@ def test_the_registry_never_answers_for_a_git_or_path_dependency(home: Path, dep
     out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), dep=dep)))
     assert out["beyond"]["followed"] == {}
     assert out["beyond"]["not_followed"] == {"helper_lib": 1}
+
+
+def test_a_vendor_folder_cargo_is_not_told_to_use_is_not_read(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    unused = {k: v for k, v in VENDORED.items() if not k.startswith(".cargo")}
+    out = surface_tool.answer(str(_app(home, ("helper-lib", "1.4.2"), **unused)))
+    assert out["beyond"]["followed"] == {"helper_lib": "installed: helper-lib 1.4.2"}
+
+
+def test_a_crate_the_lock_has_from_two_places_is_not_the_registry_copy(home: Path):
+    _crate(home, "helper-lib", "1.4.2")
+    app = _app(home, ("helper-lib", "1.4.2"))
+    row = '\n[[package]]\nname = "helper_lib"\nversion = "1.4.2"\nsource = "git+https://example.invalid/f#abc"\n'
+    (app / "Cargo.lock").write_text((app / "Cargo.lock").read_text() + row)
+    assert surface_tool.answer(str(app))["beyond"]["followed"] == {}
 
 
 def test_a_lock_row_from_git_is_not_looked_for_in_the_registry(home: Path):

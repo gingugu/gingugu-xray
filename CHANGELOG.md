@@ -30,7 +30,8 @@ All notable changes to this project are documented here. The format follows
     structs, their fields and what its functions return, and on through a
     facade crate's `pub use other::f`. A crate that is not checked out is read
     where Cargo put it: the registry copy at the one version `Cargo.lock`
-    records, a vendored crate at that version, or the checkout a `path`
+    records, a vendored crate at that version (when `.cargo/config.toml`
+    replaces a source with the vendor directory), or the checkout a `path`
     dependency points at. A `git` dependency is not read from the registry.
   Limits: warp filters and clap commands are not read; a value typed by
   inference alone, an impl-level generic and whatever a macro generates stay
@@ -108,11 +109,14 @@ All notable changes to this project are documented here. The format follows
 - **A Rust repo cannot bend the map by what it plants in itself.** A crate
   name is another crate of the repo only as Cargo would link it: the package's
   own library, or the folder a `path` dependency points at (directly or through
-  `[workspace.dependencies]`). A stray `Cargo.toml` named `std`, or named after
-  a registry dependency, answers for nothing. The registry copy is read only
+  the `[workspace.dependencies]` of its own workspace). A stray `Cargo.toml`
+  named `std`, or named after a registry dependency, answers for nothing; no
+  manifest claims a file in another package's folder; a module named like a
+  dependency is that crate's only where Rust's own rules say so, and `::name`
+  is always the crate. The registry copy is read only
   for a crate `Cargo.lock` records as coming from a registry, never for one the
-  manifest takes from `git` or a `path`; a vendored folder must be the locked
-  version and hold its library; a relative `CARGO_HOME` is ignored. Glob
+  manifest takes from `git` or a `path`; a vendored folder is read only when
+  `.cargo/config.toml` has Cargo use it, at the locked version, with its library; a relative `CARGO_HOME` is ignored. Glob
   imports that import each other, a `use` list nested thousands deep and two
   facade crates that re-export each other all end, and cost only themselves.
 - **A Terraform module source is never shown or stored with credentials.** The

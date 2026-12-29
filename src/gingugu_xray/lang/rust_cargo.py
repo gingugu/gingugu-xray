@@ -31,6 +31,8 @@ class Package:
         default_factory=dict
     )  # import name -> a `path` dependency's folder
     shared: list[str] = field(default_factory=list)  # `name = { workspace = true }`
+    renamed: set[str] = field(default_factory=set)  # keys of ``local`` written with `package =`
+    edition: str = "2015"  # Cargo's default when the manifest names none
 
 
 def crate_name(raw: object) -> str | None:
@@ -69,27 +71,44 @@ def _dep_tables(data: dict) -> list[dict]:
     return tables
 
 
-def _paths(directory: str, tables: list[dict]) -> dict[str, str]:
-    """Import name -> the folder a ``path`` dependency points at, inside the repo."""
-    found: dict[str, str] = {}
+def _paths(directory: str, tables: list[dict]) -> tuple[dict[str, str], set[str]]:
+    """Key -> the folder a ``path`` dependency points at, inside the repo, and the keys
+    written with ``package =``. A key some table takes from anywhere else is left out:
+    which one the code gets depends on what is being built."""
+    seen: dict[str, set] = {}
+    renamed: set[str] = set()
     for table in tables:
         for key, spec in list(table.items())[:MAX_TARGETS]:
             name = crate_name(key)
+            if name is None:
+                continue
             where = _join(directory, spec.get("path")) if isinstance(spec, dict) else None
-            if name and where is not None:
-                found.setdefault(name, where)
-    return found
+            seen.setdefault(name, set()).add(where)
+            if isinstance(spec, dict) and "package" in spec:
+                renamed.add(name)
+    found = {n: next(iter(w)) for n, w in seen.items() if len(w) == 1 and None not in w}
+    return found, renamed & set(found)
 
 
-def workspace_paths(path: str, data: bytes) -> dict[str, str]:
-    """What ``[workspace.dependencies]`` of the manifest ``path`` points at by ``path``."""
+def workspace_paths(path: str, data: bytes) -> tuple[dict[str, str], set[str]] | None:
+    """What ``[workspace.dependencies]`` of the manifest ``path`` points at by ``path``,
+    with the renamed keys; None for a manifest that is no workspace root."""
     try:
         doc = tomllib.loads(data.decode("utf-8"))
     except (ValueError, UnicodeDecodeError, RecursionError):
-        return {}
+        return None
+    if not isinstance(doc.get("workspace"), dict):
+        return None
     parent = str(PurePosixPath(path).parent)
-    table = _table(_table(doc, "workspace"), "dependencies")
+    table = _table(doc["workspace"], "dependencies")
     return _paths("" if parent == "." else parent, [table])
+
+
+def _inside(directory: str, rel: str | None) -> str | None:
+    """``rel`` when it is in the package's own folder: a manifest claims no other's file."""
+    if rel is None or (directory and not rel.startswith(directory + "/")):
+        return None
+    return rel
 
 
 def _dep_names(data: dict) -> list[str]:
@@ -116,7 +135,9 @@ def read(path: str, data: bytes, files: set[str]) -> Package | None:
     parent = str(PurePosixPath(path).parent)
     directory = "" if parent == "." else parent
     pkg = Package(directory, name, deps=_dep_names(doc))
-    pkg.local = _paths(directory, _dep_tables(doc))
+    pkg.local, pkg.renamed = _paths(directory, _dep_tables(doc))
+    edition = _table(doc, "package").get("edition", "2015")
+    pkg.edition = edition if isinstance(edition, str) else "2021"  # inherited: a workspace's
     pkg.shared = [
         n
         for table in _dep_tables(doc)
@@ -125,13 +146,14 @@ def read(path: str, data: bytes, files: set[str]) -> Package | None:
     ]
     lib = _table(doc, "lib")
     pkg.name = crate_name(lib.get("name")) or name
-    root = _join(directory, lib.get("path") if isinstance(lib.get("path"), str) else "src/lib.rs")
+    spot = lib.get("path") if isinstance(lib.get("path"), str) else "src/lib.rs"
+    root = _inside(directory, _join(directory, spot))
     pkg.lib = root if root in files else None
     wanted = [_join(directory, "src/main.rs")]
     bins = doc.get("bin")
     for target in (bins if isinstance(bins, list) else [])[:MAX_TARGETS]:
         if isinstance(target, dict) and isinstance(target.get("path"), str):
-            wanted.append(_join(directory, target["path"]))
+            wanted.append(_inside(directory, _join(directory, target["path"])))
     prefix = _join(directory, "src/bin") or "src/bin"
     for rel in sorted(files):
         if rel.startswith(prefix + "/") and rel.endswith(".rs"):

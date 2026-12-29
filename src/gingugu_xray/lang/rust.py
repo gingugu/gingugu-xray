@@ -75,8 +75,9 @@ class RustAdapter:
         files = set(raws)
         packages, shared = [], {}
         for mpath in sorted(manifests):
-            for name, where in rust_cargo.workspace_paths(mpath, manifests[mpath]).items():
-                shared.setdefault(name, where)
+            ours = rust_cargo.workspace_paths(mpath, manifests[mpath])
+            if ours is not None:
+                shared[mpath.rpartition("/")[0]] = ours
             pkg = rust_cargo.read(mpath, manifests[mpath], files)
             if pkg is not None:
                 packages.append(pkg)

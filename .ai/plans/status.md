@@ -39,13 +39,16 @@ Recently Completed. Note anything blocked, and on what. -->
     and definitions from the aliases, `redirect` names what a facade passes on and `beyond/redirect.py`
     follows on from that checkout by what it declares. `beyond/installed_rust.py` reads a crate where Cargo put
     it: the checkout a `path` dependency points at (a known sibling only), else, at the one version `Cargo.lock`
-    records with a registry `source` (no lock, two versions, a `git` or `path` dependency: not followed), a
-    `vendor/<crate>` folder that is that crate at that version with its library, else
+    records with a registry `source` (no lock, two versions, a `git` or `path` dependency: not followed), the
+    vendor directory `.cargo/config.toml` replaces a source with (that crate, that version, its library), else
     `$CARGO_HOME/registry/src/<index>/<name>-<version>` (an absolute `CARGO_HOME` only).
   - Trust (`test_xray_rust_trust.py`): `rust_modules.resolve` takes a crate name for another crate of the
-    repo only through `Tree.deps` (the package's own lib, a `path` dependency, `[workspace.dependencies]`
-    by `path`; never a name in `STD`); `rust_symbols._Linker._glob` answers each (file, module, name) once and keeps 64
-    globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
+    repo only through `Tree.deps` (the package's own lib, a `path` dependency, the `[workspace.dependencies]`
+    of the nearest workspace root by `path`; by the key under `package =`, else by the library's name; never a
+    name in `STD` or one the package also takes from elsewhere); a root file belongs to the manifest whose folder
+    holds it, deepest first; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
+    is carried as `rust_walk.ABSOLUTE`; `redirect.follow` passes a name through at most `MAX_CHAIN` facades; `rust_symbols._Linker._glob` answers each (file, module, name, hop) once, within 2,000,000 lookups a
+    link, and keeps 64 globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
     not a crash; `_Checkout.reach` marks a redirect in progress so two facades end; a rename recorded by
     one checkout (`rust.real`) adds a name to look for and replaces none; workspace members and `[lib] path`
     reached through a link or a backslash are not read.

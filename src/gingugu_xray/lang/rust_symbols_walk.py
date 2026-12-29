@@ -219,7 +219,7 @@ class _Walk:
         if fn.type == "identifier":
             return [scope, "n", txt(fn), "", _line(node)]
         if fn.type == "scoped_identifier":
-            segs = segments(fn)
+            segs = segments(fn, True)
             if segs and segs[0] == "Self":
                 segs = [owner, *segs[1:]] if owner else None
             if segs and len(segs) > 1:

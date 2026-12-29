@@ -4,8 +4,10 @@ Where a crate's source is, found by reading and by running nothing:
 
 - a ``path`` dependency in the repo's ``Cargo.toml`` (``lib = { path = "../lib" }``):
   that folder, when it is a sibling checkout X-ray may read anyway;
-- ``vendor/<crate>`` in the repo (``cargo vendor``), when its own ``Cargo.toml``
-  names the crate at the locked version and its library is there;
+- the repo's vendor directory (``cargo vendor``), when ``.cargo/config.toml``
+  replaces a source with it, and the folder's own ``Cargo.toml`` names the crate
+  at the locked version with its library there. A ``vendor/`` folder Cargo is
+  not told to use is not what gets built;
 - Cargo's registry source: ``$CARGO_HOME/registry/src/<index>/<crate>-<version>``
   (``~/.cargo`` when the variable is unset or not absolute), at the one version
   the repo's ``Cargo.lock`` records as coming from a registry. A crate the lock
@@ -96,9 +98,10 @@ def _plan(env: ins.Installed) -> dict:
                 if not isinstance(name, str) or not _NAME.fullmatch(name):
                     continue
                 from_registry = isinstance(source, str) and source.startswith(_FROM_REGISTRY)
-                # A row from anywhere else still counts as a version: two of them is two.
+                # A row from anywhere else, or a second row for a version, is a crate the
+                # lock holds more than once: kept as a version, never as a registry copy.
                 held = versions.setdefault(_norm(name), {})
-                held[str(ver)] = name if from_registry else ""
+                held[str(ver)] = name if from_registry and str(ver) not in held else ""
         env.memo["rust"] = {"versions": versions, "paths": paths, "elsewhere": elsewhere}
     return env.memo["rust"]
 
@@ -110,6 +113,21 @@ def _indexes() -> list[Path]:
     except OSError:
         return []
     return found[:MAX_INDEXES]
+
+
+def _vendor(home: Path) -> Path | None:
+    """The directory ``.cargo/config.toml`` has Cargo take a source from, in the repo."""
+    for name in ("config.toml", "config"):
+        sources = siblings.toml(home / ".cargo" / name).get("source")
+        if not isinstance(sources, dict):
+            continue
+        used = {s.get("replace-with") for s in sources.values() if isinstance(s, dict)}
+        for key, source in sources.items():
+            where = source.get("directory") if isinstance(source, dict) else None
+            if key in used and isinstance(where, str) and where and not os.path.isabs(where):
+                target = home / where
+                return target if ins.plain(home, target) else None
+    return None
 
 
 def _is(folder: Path, want: str, ver: str) -> bool:
@@ -137,7 +155,8 @@ def find(env: ins.Installed, declared: str, package: str, origin: Path, call) ->
     [(ver, name)] = held.items()
     if not name or ins.version(ver) == "?":
         return None  # the lock's one row is not from a registry
-    for child in sorted((env.home / "vendor").glob(f"{name}*"))[:16]:
+    vendor = _vendor(env.home)
+    for child in sorted(vendor.glob(f"{name}*"))[:16] if vendor is not None else ():
         if ins.plain(env.home, child) and _is(child, want, ver):
             return ins.Copy(child, f"vendored: {name} {ver}", f"rust:vendor:{want}@{ver}")
     for index in _indexes():

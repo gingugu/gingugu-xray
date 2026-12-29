@@ -24,6 +24,8 @@ MAX_RECS = 5000
 MAX_SEGMENTS = 16
 MAX_DEPTH = 8  # inline modules deep
 _KEYWORDS = ("crate", "self", "super")
+# Heads a path written with a leading `::`. A reserved word, so never a real name.
+ABSOLUTE = "priv"
 
 
 def txt(node) -> str:
@@ -34,13 +36,17 @@ def ident(name: object) -> bool:
     return isinstance(name, str) and 0 < len(name) <= 128 and name.isidentifier()
 
 
-def segments(node) -> list[str] | None:
-    """A path expression as its segments; None for a shape that is no plain path."""
+def segments(node, absolute: bool = False) -> list[str] | None:
+    """A path expression as its segments; None for a shape that is no plain path.
+    With ``absolute``, a path written ``::a::b`` is headed by ``ABSOLUTE``."""
     out: list[str] = []
     while node is not None:
         if node.type in ("scoped_identifier", "scoped_type_identifier"):
             out.append(txt(node.child_by_field_name("name")))
+            lead = node.children[0].type == "::" if node.children else False
             node = node.child_by_field_name("path")
+            if node is None and lead and absolute:
+                out.append(ABSOLUTE)
         elif node.type in ("identifier", "type_identifier", *_KEYWORDS):
             out.append(txt(node))
             break
@@ -68,15 +74,16 @@ class Uses:
             return
         t = node.type
         if t in ("scoped_identifier", "identifier", *_KEYWORDS):
-            self._keep(inline, prefix, segments(node), "", False)
+            self._keep(inline, prefix, segments(node, not prefix), "", False)
         elif t == "use_as_clause":
             alias = txt(node.child_by_field_name("alias"))
-            self._keep(inline, prefix, segments(node.child_by_field_name("path")), alias, False)
+            path = segments(node.child_by_field_name("path"), not prefix)
+            self._keep(inline, prefix, path, alias, False)
         elif t == "use_wildcard":
             inner = next(iter(node.named_children), None)
             self._keep(inline, prefix, segments(inner) if inner is not None else [], "", True)
         elif t == "scoped_use_list":
-            head = segments(node.child_by_field_name("path"))
+            head = segments(node.child_by_field_name("path"), not prefix)
             if head is None and node.child_by_field_name("path") is not None:
                 self.dropped += 1
                 return

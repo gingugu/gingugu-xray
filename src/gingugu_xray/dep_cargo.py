@@ -63,12 +63,12 @@ MAX_SEARCHES = 64  # whole-file searches for a key not found where it should be
 
 
 def _line(lines: list[str], name: str, start: int, spent: list[int]) -> int:
+    if spent[0] >= MAX_SEARCHES:  # keys the text never spells (escaped ones): stop looking
+        return start + 1
     pattern = re.compile(rf"^\s*(?:\[[\w.\-\"' ()=]*\.)?[\"']?{re.escape(name)}[\"']?\s*[=\]]")
     for i in range(start, len(lines)):
         if pattern.match(lines[i]):
             return i + 1
-    if spent[0] >= MAX_SEARCHES:  # a key the text never spells (an escaped one): stop looking
-        return 1
     spent[0] += 1
     for i, line in enumerate(lines):
         if pattern.match(line):
@@ -103,7 +103,7 @@ def package_names(text: str) -> list[str]:
     """The crate names a manifest's own package answers to (package and ``[lib]``)."""
     try:
         doc = tomllib.loads(text)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError, RecursionError):
         return []
     found = []
     for table in ("package", "lib"):

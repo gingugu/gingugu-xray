@@ -7,11 +7,25 @@ as its own call out would: by what the *facade* declares, at the depth it has le
 
 from __future__ import annotations
 
+MAX_CHAIN = 4  # facades one name is passed through
+
 
 def follow(checkout, reader, package: str, spec: str, name: str) -> tuple | None:
     """``(sinks, calls out not resolved)`` behind a name ``checkout`` only passes on,
     or None when it passes nothing on. The notes for those sinks are left on
     ``checkout`` so its caller finds where each really is."""
+    world = checkout.world
+    passed = getattr(world, "passed", 0)
+    if passed >= MAX_CHAIN:  # two facades may hand a name back and forth, longer each time
+        return None
+    world.passed = passed + 1
+    try:
+        return _follow(checkout, reader, package, spec, name)
+    finally:
+        world.passed = passed
+
+
+def _follow(checkout, reader, package: str, spec: str, name: str) -> tuple | None:
     ask = getattr(reader, "redirect", None)
     to = ask(checkout.root, checkout.sym, package, spec, name) if ask else None
     onward = reader.package(to[0]) if to else None
