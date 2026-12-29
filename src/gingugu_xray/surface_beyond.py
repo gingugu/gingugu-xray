@@ -225,6 +225,31 @@ class _Checkout:
             self.world.capped += 1
         return list(first.values())[:MAX_PER_CALL]
 
+    def _redirected(self, reader, package: str, spec: str, name: str) -> tuple | None:
+        """A name this checkout only passes on (a facade's ``pub use other::f``): the
+        reader says what it really is, and it is followed from here as this
+        checkout's own call out would be - by what THIS checkout declares."""
+        ask = getattr(reader, "redirect", None)
+        to = ask(self.root, self.sym, package, spec, name) if ask else None
+        onward = reader.package(to[0]) if to else None
+        there = self._provider(reader, onward) if onward else None
+        found = there.reach(reader, onward, *to) if there is not None else None
+        if found is None:
+            return None
+        for r in found[0]:  # so a caller of this checkout finds where the sink really is
+            deeper = there.notes.get((r.path, r.symbol, r.sink, r.line))
+            self.notes.setdefault(
+                (r.path, r.symbol, r.sink, r.line),
+                {
+                    "repo": deeper["repo"] if deeper else there.name,
+                    "path": deeper["path"] if deeper else r.path,
+                    "line": deeper["line"] if deeper else r.line,
+                    "hops": r.hops + (deeper["hops"] if deeper else 0),
+                    "through": [there.name, *(deeper["through"] if deeper else ())],
+                },
+            )
+        return found
+
     def reach(self, reader, package: str, spec: str, name: str) -> tuple | None:
         """``(sinks, calls out not resolved)`` below the definition ``spec``/``name``
         names here, or None when it names none."""
@@ -232,7 +257,7 @@ class _Checkout:
         if key not in self._reach:
             nodes = reader.locate(self.root, self.sym, package, spec, name)
             if not nodes:
-                self._reach[key] = None
+                self._reach[key] = self._redirected(reader, package, spec, name)
             else:
                 start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))
                 sinks = self._distinct(surface.reach(start, self.graph, self.at, self.useful))

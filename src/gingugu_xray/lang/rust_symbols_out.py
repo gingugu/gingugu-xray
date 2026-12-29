@@ -12,6 +12,9 @@ from the cached graph alone (``Symbols.aliases``):
 - ``(file, name) -> (file, qual)``: the definition a ``pub use`` in that file shows
   under ``name`` (a ``pub use m::*`` shows each definition of ``m``). A private or
   ``pub(crate)`` ``use`` is the crate's own business and is not written;
+- ``(file, name) -> (file, "extern.other_crate.f")``: a ``pub use`` (or a ``pub extern
+  crate``) of something another crate defines. The target is no definition here: it
+  tells the reader the name is passed on, and to which crate (``redirect``);
 - ``(crate root, "a.b.mod") -> (file, "mod")``: the file the module ``a::b`` lives
   in, wherever ``#[path]`` or the layout put it;
 - ``(type's file, "Type.method") -> (impl's file, "Type.method")``: a method whose
@@ -28,6 +31,7 @@ from . import rust_modules
 
 MAX_ALIASES = 50_000
 MOD = "mod"  # a module's alias key and target: a keyword, so never a real name
+EXTERN = "extern"  # heads an alias target that is another crate's: `extern.other.f`
 MAX_ITEM = 8  # the dotted parts an item may have (surface_link._ITEM)
 
 
@@ -63,8 +67,14 @@ def aliases(linker) -> dict[Node, Node]:
                         add((rel, ".".join([*inline, tail])), (found[1], qual))
                 continue
             hit = linker._path(rel, inline, path)
+            key = (rel, ".".join([*inline, name]))
             if hit is not None and hit[0] == "n":
-                add((rel, ".".join([*inline, name])), (hit[1], hit[2]))
+                add(key, (hit[1], hit[2]))
+            elif hit is not None and hit[1]:  # another crate's item, passed on (a facade)
+                add(key, (rel, ".".join([EXTERN, *hit[1].split("."), hit[2]])))
+            elif hit is None and len(path) == 1 and linker._outside(rel, path[0]):
+                if path[0] not in rust_modules.STD:  # `pub extern crate a as b`: the whole crate
+                    add(key, (rel, f"{EXTERN}.{path[0]}"))
     for root, modules in linker.tree.files.items():  # where each module of a crate lives
         for mod, file in modules.items():
             if mod and file != root:

@@ -72,3 +72,21 @@ def test_a_generic_with_a_trait_bound_reaches_every_implementer():
 def test_a_chain_that_cannot_be_typed_is_unresolved_not_dropped():
     sym = _sym("fn user(x: Unknown) { x.a.b(); nothing().c(); }\n")
     assert not _called(sym, "user") and sym.unresolved >= 2
+
+
+def test_a_variant_or_tuple_struct_constructor_is_not_a_call():
+    sym = _sym(
+        "pub enum Mode { Search(u8), Files }\npub struct Wrap(u8);\n"
+        "fn user() { let _a = Mode::Search(1); let _b = Wrap(2); let _c = Some(Other(3)); }\n"
+    )
+    base = _sym("")  # the shared types make calls of their own
+    # `Wrap(2)` is its struct (one edge to the type); a variant and an unknown name are no calls
+    assert sym.unresolved == 0 and sym.resolved == base.resolved + 1
+    assert (LIB, "user", LIB, "Wrap") in sym.edges
+
+
+def test_a_primitive_types_function_is_the_standard_library():
+    sym = _sym(
+        'fn user() { let _n = usize::from(1u8); let _c = char::from_u32(65); let _s = str::from_utf8(b"a"); }\n'
+    )
+    assert sym.unresolved == 0 and sym.external == _sym("").external + 3

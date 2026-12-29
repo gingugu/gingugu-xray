@@ -20,7 +20,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import dep_scan, repo_id
-from ..lang.rust_symbols_out import MOD
+from ..lang.rust_symbols_out import EXTERN, MOD, handoff
 from ..symbols import Symbols
 from ..symbols_model import Node
 from . import Declaring, memo, siblings
@@ -78,10 +78,25 @@ class RustReader(Declaring):
                 file, rest = home[0], segs[cut:]
                 break
         node = self._definition(sym, file, ".".join([*rest, name]))  # `rest`: inline modules
-        return [node] if node else []
+        if memo.get(("rust.passing", id(sym))):
+            return [node] if isinstance(node, str) else []  # for `redirect` below
+        return [node] if isinstance(node, tuple) else []
+
+    def redirect(self, root: Path, sym: Symbols, package: str, spec: str, name: str):
+        """``(spec, name)`` in another crate, when this one only passes the name on
+        (``pub use other::f``, ``pub extern crate other as o``); else None."""
+        memo[("rust.passing", id(sym))] = True
+        try:
+            found = self.locate(root, sym, package, spec, name)
+        finally:
+            memo.pop(("rust.passing", id(sym)), None)
+        if not found or not isinstance(found[0], str):
+            return None
+        parts = found[0].split(".")
+        return handoff(".".join(parts[:-1]), parts[-1]) if len(parts) > 1 else None
 
     @staticmethod
-    def _definition(sym: Symbols, path: str, qual: str) -> Node | None:
+    def _definition(sym: Symbols, path: str, qual: str) -> Node | str | None:
         """The function or method ``qual`` names in ``path``. ``qual`` is read a part at
         a time, each through what the checkout wrote down for callers
         (``Symbols.aliases``): a name the module re-exports, a method whose ``impl``
@@ -104,6 +119,9 @@ class RustReader(Declaring):
                 if hit is None:
                     return None
                 path, here = hit
+                if here.startswith(f"{EXTERN}."):  # another crate's: the dotted path there
+                    rest = segs[segs.index(seg) + 1 :] if seg is not None else segs[start:]
+                    return ".".join([here[len(EXTERN) + 1 :], *rest])
             else:
                 return None
         row = sym.defs.get(path, defs).get(here)

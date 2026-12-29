@@ -21,6 +21,10 @@ from .rust_cargo import Package, _join
 
 Mod = tuple[str, ...]
 STD = frozenset({"std", "core", "alloc", "proc_macro", "test"})
+# `usize::from(x)`, `char::from_u32(n)`: a primitive type's functions are the standard library's
+PRIMITIVES = frozenset(
+    "bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64".split()
+)
 _ROOT_NAMES = ("lib.rs", "main.rs", "mod.rs")
 
 

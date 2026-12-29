@@ -28,6 +28,11 @@ the linker cannot say what in it is called. ``locate`` finds nothing for it, so
 it is counted and never followed. A linker hands one over rather than drop a
 call it knows leaves the repo.
 
+A reader may also offer ``redirect(root, sym, package, spec, name)``: when the name
+is one the checkout only passes on from another package (a facade's re-export),
+the ``(spec, name)`` it really is there. The follower then goes on from that
+checkout, by what it declares.
+
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
 to ``siblings.MANIFESTS`` if ``dep_scan`` does not already read it.

@@ -146,6 +146,12 @@ def modules(root) -> dict:
                 vis = next((txt(c) for c in child.children if c.type == "visibility_modifier"), "")
                 uses.vis = "pub" if vis == "pub" else ("crate" if vis else "")
                 uses.add(inline, child.child_by_field_name("argument"), [])
+            elif t == "extern_crate_declaration":  # `pub extern crate a as b;`: a use of `a`
+                name, alias = (txt(child.child_by_field_name(f)) for f in ("name", "alias"))
+                vis = next((txt(c) for c in child.children if c.type == "visibility_modifier"), "")
+                uses.vis = "pub" if vis == "pub" else ("crate" if vis else "")
+                if ident(name) and (not alias or ident(alias)) and len(uses.out) < MAX_RECS:
+                    uses.out.append([list(inline), [name], alias, False, uses.vis])
             elif t == "function_item":
                 if not inline and node is root and txt(child.child_by_field_name("name")) == "main":
                     main = True

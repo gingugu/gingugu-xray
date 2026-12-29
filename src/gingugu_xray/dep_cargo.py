@@ -34,7 +34,8 @@ MAX_GROUP = 4000
 _EXTERN = re.compile(r"^[ \t]*(?:pub[ \t]+)?extern[ \t]+crate[ \t]+([A-Za-z_]\w{0,63})", re.M)
 _HEAD = re.compile(r"(?<![\w:.>])([a-z_][a-z0-9_]{0,63})::")
 NOT_CRATES = frozenset(
-    "crate self super std core alloc proc_macro test rustfmt clippy rustdoc".split()
+    "crate self super std core alloc proc_macro test rustfmt clippy rustdoc "
+    "bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f32 f64".split()
 )
 
 

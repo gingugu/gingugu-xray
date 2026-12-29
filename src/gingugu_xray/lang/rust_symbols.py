@@ -27,7 +27,7 @@ from ..symbols_out import RETURN
 from ..symbols_virtual import record
 from ..symbols_walk import MODULE
 from . import rust_modules, rust_symbols_out
-from .rust_modules import Tree
+from .rust_modules import PRIMITIVES, Tree
 from .rust_symbols_recv import Chains
 
 _PRELUDE = frozenset(
@@ -125,7 +125,7 @@ class _Linker:
         """Whether ``crate`` is a crate ``rel`` can name: the standard library, a
         prelude type, or a dependency its package declares. Anything else at the
         head of a path is a generic parameter or a name not followed: unresolved."""
-        if crate in rust_modules.STD or crate in _PRELUDE:
+        if crate in rust_modules.STD or crate in _PRELUDE or crate in PRIMITIVES:
             return True
         pkg = self.tree.owner.get(self.tree.crate.get(rel, ""))
         return pkg is None or crate in pkg.deps
@@ -230,6 +230,8 @@ class _Linker:
     def _record(self, col, rel: str, rec: list, hit: Hit | None) -> None:
         """One call, settled: an edge, a sink, a call that leaves the crate, or a count."""
         out = self.out
+        if hit is None and rec[1] in ("n", "p") and (rec[3] or rec[2])[:1].isupper():
+            return  # `Mode::Search(1)`, `Wrap(2)`: a variant or tuple struct built, not called
         node = (hit[1], hit[2]) if hit is not None and hit[0] == "n" else None
         spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
         ext = f"{spec}.{name}".strip(".") if name else None

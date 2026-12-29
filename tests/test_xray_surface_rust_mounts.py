@@ -11,7 +11,9 @@ from __future__ import annotations
 from gingugu_xray.lang.rust import ADAPTER
 from gingugu_xray.symbols import Symbols
 
-CARGO = {"Cargo.toml": b'[package]\nname = "demo"\nversion = "0.1.0"\n\n[dependencies]\naxum = "0.7"\nactix-web = "4"\n'}
+CARGO = {
+    "Cargo.toml": b'[package]\nname = "demo"\nversion = "0.1.0"\n\n[dependencies]\naxum = "0.7"\nactix-web = "4"\n'
+}
 
 
 def _routes(files: dict[str, str]) -> set[str]:

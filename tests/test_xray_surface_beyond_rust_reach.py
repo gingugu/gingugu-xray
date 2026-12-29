@@ -128,3 +128,17 @@ def test_a_module_placed_by_a_path_attribute_is_followed(roots: Path):
     files = {"Cargo.toml": _cargo("helper-lib"), "src/lib.rs": lib, "src/impl/far.rs": DEEP}
     _repo(roots / "helper-lib", files)
     assert _sinks(_app(roots, "helper_lib::near::open();")) == {"helper_lib::near::open"}
+
+
+def test_a_pub_extern_crate_re_exports_the_whole_crate(roots: Path):
+    """``pub extern crate inner_lib as inner;`` is how a facade crate shows its parts."""
+    _repo(roots / "inner-lib", {"Cargo.toml": _cargo("inner-lib"), "src/lib.rs": DEEP})
+    facade = {
+        "Cargo.toml": _cargo("helper-lib", 'inner-lib = "1"'),
+        "src/lib.rs": "pub extern crate inner_lib as inner;\n",
+    }
+    _repo(roots / "helper-lib", facade)
+    out = _app(roots, "helper_lib::inner::open();")
+    assert out["beyond"]["followed"] == {"helper_lib": "helper-lib", "inner_lib": "inner-lib"}
+    note = next(r["beyond"] for e in out["entries"] for r in e["reach"] if r.get("beyond"))
+    assert note["through"] == ["helper-lib", "inner-lib"] and note["path"] == "src/lib.rs"
