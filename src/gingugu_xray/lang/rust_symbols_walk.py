@@ -20,12 +20,14 @@ records against the crate's module tree later. Lines are 1-based.
 - result: ``[qual, type]`` - a function's declared result, through references,
   ``Result``/``Option`` and the smart pointers.
 - impl: ``[trait, type, inline]`` for ``impl Trait for Type``; trait: ``[qual, methods]``.
+- entries, sql, mounts: the X7d records (``rust_surface_walk``; shape in ``surface_records``).
 """
 
 from __future__ import annotations
 
 from ..symbols_shape import is_qual
 from ..symbols_walk import MODULE
+from . import rust_surface_walk as surface
 from .rust_walk import ident, segments, txt
 
 MAX_RECS = 20000
@@ -69,9 +71,10 @@ def type_path(node, owner: str | None) -> str | None:
 
 class _Walk:
     def __init__(self) -> None:
-        keys = ("defs", "homes", "calls", "types", "results", "impls", "traits")
+        keys = ("defs", "homes", "calls", "types", "results", "impls", "traits", "entries", "sql")
         self.out: dict[str, list] = {k: [] for k in keys}
         self.other = 0
+        self.built: dict[str, set[str]] = {}  # scope -> names bound to a built string
 
     def _keep(self, key: str, rec: list) -> None:
         if len(self.out[key]) < MAX_RECS:
@@ -93,10 +96,15 @@ class _Walk:
     # --- items --------------------------------------------------------------------------
 
     def items(self, container, inline: list[str], owner: str | None, stack: list) -> None:
+        attrs: list = []
         for child in container.children:
             t = child.type
+            if t == "attribute_item":
+                attrs.append(child)
+                continue
+            mine, attrs = attrs, [] if "comment" not in t else attrs
             if t == "function_item":
-                self.function(child, inline, owner, stack)
+                self.function(child, inline, owner, stack, mine)
             elif t == "impl_item":
                 segs = segments(self._bare(child.child_by_field_name("type")))
                 body = child.child_by_field_name("body")
@@ -138,7 +146,7 @@ class _Walk:
             node = node.child_by_field_name("type")
         return node
 
-    def function(self, node, inline: list[str], owner: str | None, stack: list) -> None:
+    def function(self, node, inline, owner: str | None, stack: list, attrs=()) -> None:
         name = txt(node.child_by_field_name("name"))
         qual = ".".join([*inline, *([owner] if owner else []), name])
         body = node.child_by_field_name("body")
@@ -152,6 +160,10 @@ class _Walk:
         result = type_path(node.child_by_field_name("return_type"), owner)
         if result and is_qual(result):
             self._keep("results", [qual, result])
+        for rec in surface.decorated(qual, list(attrs), node):
+            self._keep("entries", rec)
+        if qual == "main" and body is not None:
+            self._keep("entries", surface.main(node))
         if body is not None:
             stack.append(("body", body, qual, owner))
 
@@ -221,10 +233,17 @@ class _Walk:
                     self._keep("calls", rec)
                 else:
                     self.other += 1
+                for entry in surface.routes(node, scope):
+                    self._keep("entries", entry)
+                if (flag := surface.sql(node, scope, self.built.get(scope, set()))) is not None:
+                    self._keep("sql", flag)
             elif t == "let_declaration":
-                self.declare(scope, node.child_by_field_name("pattern"),
-                             node.child_by_field_name("type"),
-                             node.child_by_field_name("value"), owner)  # fmt: skip
+                pattern, value = node.child_by_field_name("pattern"), node.child_by_field_name(
+                    "value"
+                )
+                self.declare(scope, pattern, node.child_by_field_name("type"), value, owner)
+                if value is not None and surface.is_built(value, self.built.get(scope, set())):
+                    self.built.setdefault(scope, set()).add(txt(pattern))
             elif t == "closure_parameters":
                 for p in node.named_children:
                     pat = p.child_by_field_name("pattern") if p.type == "parameter" else p
@@ -252,4 +271,4 @@ def walk(root) -> dict:
             w.items(node, a, b, stack)
         else:
             w.body(node, a, b)
-    return {**w.out, "other": w.other}
+    return {**w.out, "mounts": [], "other": w.other}

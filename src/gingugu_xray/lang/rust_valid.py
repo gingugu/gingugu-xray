@@ -6,6 +6,8 @@ be a plain identifier (or one of the three path keywords).
 
 from __future__ import annotations
 
+from ..surface_records import KEYS
+from ..surface_records import valid as surface_valid
 from ..symbols_shape import is_qual
 from .rust_symbols_walk import valid_call
 from .rust_walk import MAX_DEPTH, MAX_SEGMENTS, ident
@@ -14,7 +16,7 @@ _KEYWORDS = ("crate", "self", "super")
 MAX_ATTR = 512
 _KEYS = {"mods", "inlines", "uses", "main", "dropped", "err", "sym"}
 _KINDS = ("function", "method", "class")
-_SYM = {"defs", "homes", "calls", "types", "results", "impls", "traits", "other"}
+_SYM = {"defs", "homes", "calls", "types", "results", "impls", "traits", "other", *KEYS}
 
 
 def _inline(v: object) -> bool:
@@ -101,7 +103,9 @@ _CHECKS = {
 def _symbols(s: object) -> bool:
     if not isinstance(s, dict) or set(s) != _SYM or not _count(s["other"]):
         return False
-    return all(isinstance(s[k], list) and all(map(check, s[k])) for k, check in _CHECKS.items())
+    if not all(isinstance(s[k], list) and all(map(check, s[k])) for k, check in _CHECKS.items()):
+        return False
+    return surface_valid(s, "rust")
 
 
 def valid(raw: object) -> bool:
