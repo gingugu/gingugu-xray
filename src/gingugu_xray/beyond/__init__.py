@@ -1,0 +1,103 @@
+"""Following a reference out of a checkout: one reader per language.
+
+``surface_beyond`` follows a call that leaves the repo into the sibling checkout
+that provides the package. Everything it needs to know about a language sits
+behind a :class:`Reader`; the follower itself knows none of them.
+
+An out-call is recorded by the language's linker as ``(path, caller, spec, name,
+line)`` (``Symbols.outs``). ``spec`` is the import as the language writes it and
+``name`` the item taken from it:
+
+=========== ============================== =====================
+language    spec                           name
+=========== ============================== =====================
+Python      ``pkg.mod.fn`` (whole dotted)  ``""``
+Go          ``github.com/acme/lib/util``   ``Do``
+TS / JS     ``@acme/lib/sub``              ``doIt`` or ``default``
+=========== ============================== =====================
+
+Which package a spec belongs to, and whether the calling checkout declares it,
+is asked of the reader (``package``, ``declares``). For the code languages both
+are ``dep_scan``'s answer, the same rule the dependency map uses (``Declaring``);
+a language whose reference is its own declaration (a Terraform module source)
+answers for itself.
+
+Adding a language: write a module here with a ``READER``, list it in
+``_registry``, make its linker call ``Collector.leave``, and add its manifest
+to ``siblings.MANIFESTS`` if ``dep_scan`` does not already read it.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Protocol
+
+from .. import dep_scan
+from ..symbols import Symbols
+from ..symbols_model import Node
+
+
+class Reader(Protocol):
+    lang: str  # the adapter's name: "python", "go", "typescript", "terraform"
+    extensions: tuple[str, ...]  # the source files whose out-calls this reader follows
+
+    def package(self, spec: str) -> str | None:
+        """The package ``spec`` belongs to, or None when it names none (the
+        standard library, a relative import)."""
+        ...
+
+    def declares(self, declared: list, package: str) -> str | None:
+        """The name under which a checkout whose manifests declare ``declared``
+        (``siblings.declared``) depends on ``package``; None when it does not."""
+        ...
+
+    def identity(self, root: Path) -> str | None:
+        """The project the checkout at ``root`` says it is, spelled so that it
+        equals ``same`` of the name a dependent declares; None when it says none."""
+        ...
+
+    def same(self, declared: str) -> str:
+        """A declared dependency name in the spelling ``identity`` uses."""
+        ...
+
+    def holds(self, root: Path, package: str) -> bool:
+        """Whether ``root`` really contains ``package`` (files, not just a name)."""
+        ...
+
+    def locate(self, root: Path, sym: Symbols, package: str, spec: str, name: str) -> list[Node]:
+        """The definitions ``(path, qual)`` in ``sym`` that ``spec``/``name`` starts:
+        one for a function, several for a reference that runs several (a module
+        that deploys handlers), none when it names no definition there.
+        ``sym.aliases`` carries what a module re-exports and what a class inherits."""
+        ...
+
+    def shown(self, spec: str, name: str) -> str:
+        """The call as a reader of that language would write it."""
+        ...
+
+
+class Declaring:
+    """``package`` and ``declares`` for a language the dependency map reads."""
+
+    lang: str
+
+    def package(self, spec: str) -> str | None:
+        return dep_scan.import_package(self.lang, spec)
+
+    def declares(self, declared: list, package: str) -> str | None:
+        found = dep_scan.match(self.lang, package, declared)
+        return found.name if found else None
+
+
+def _registry() -> tuple[Reader, ...]:
+    from . import python
+
+    return (python.READER,)
+
+
+READERS: tuple[Reader, ...] = _registry()
+
+
+def for_path(path: str) -> Reader | None:
+    """The reader for the language of the file an out-call sits in."""
+    return next((r for r in READERS if path.endswith(r.extensions)), None)

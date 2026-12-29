@@ -14,7 +14,7 @@ handler, the proxy and ``gingugu xray``, like ``table_tool``.
 
 from __future__ import annotations
 
-from . import hook_common, local, surface, table_map
+from . import hook_common, local, surface, surface_beyond, table_map
 from . import surface_orm as orm
 from . import surface_route as sr
 from .brief import _safe
@@ -47,11 +47,20 @@ CAVEAT = (
     "repo type that implements the method (at most 16; past that the call is listed in "
     "the symbol graph's capped calls and none are linked): one of them runs, not "
     "necessarily this one. An interface from outside the repo (a library's, like an ORM "
-    "engine) is not followed yet. Test files are left out."
+    "engine) is not followed yet. Test files are left out. A sink marked 'beyond' is "
+    "reached inside another package, read from the sibling checkout that provides it "
+    "(Python; up to 3 packages deep; only a dependency the calling checkout declares, "
+    "and only when exactly one sibling checkout is that project): the path and line "
+    "shown are where this repo calls out, the note says where the sink is and which "
+    "checkouts the path goes through. 'not_followed' counts calls into packages that "
+    "were not read at all, at any level; 'unresolved' counts calls into a package that "
+    "was read, to a name that is not a definition there. Either way an entry that "
+    "makes such a call may reach sinks this map does not list."
 )
 
 
-def _reach(r: surface.Reach) -> dict:
+def _reach(r: surface.Reach, notes: dict | None = None) -> dict:
+    note = (notes or {}).get((r.path, r.symbol, r.sink, r.line))
     row = {
         "sink": r.sink,
         "category": r.category,
@@ -65,10 +74,31 @@ def _reach(r: surface.Reach) -> dict:
     row = {**row, "by_value": True} if r.by_value else row
     row = {**row, "by_interface": True} if r.by_interface else row
     row = {**row, "mode": r.mode} if r.mode else row
+    if note is not None:
+        row["beyond"] = _beyond(note)
     return {**row, "certain": False} if orm.by_pattern(r.sink) else row
 
 
-def _entry(e, found: list[surface.Reach]) -> dict:
+def _beyond(note: dict) -> dict:
+    if surface_beyond.hidden():  # that a sink is reached, not where the sibling keeps it
+        return {"call": note["call"], "hops": note["hops"], "hidden": True}
+    return {
+        **note,
+        "repo": _safe(note["repo"]),
+        "path": _safe(note["path"]),
+        "through": [_safe(r) for r in note["through"]],
+    }
+
+
+def _beyond_text(b: dict) -> str:
+    if b.get("hidden"):
+        return f" [beyond: {_show(b['call'])}, in another checkout]"
+    via = " via " + " > ".join(_show(r) for r in b["through"]) if len(b["through"]) > 1 else ""
+    where = f"{_show(b['repo'])} {_show(b['path'])}:{b['line']}"
+    return f" [beyond: {_show(b['call'])} in {where}{via}]"
+
+
+def _entry(e, found: list[surface.Reach], notes: dict | None = None) -> dict:
     return {
         "path": _safe(e.path),
         "line": e.line,
@@ -80,7 +110,7 @@ def _entry(e, found: list[surface.Reach]) -> dict:
         "handler": label(e.handler),
         "inline": e.inline,
         "resolved": bool(e.nodes) or e.inline,
-        "reach": [_reach(r) for r in found[:MAX_REACH]],
+        "reach": [_reach(r, notes) for r in found[:MAX_REACH]],
         "reach_total": len(found),
     }
 
@@ -89,6 +119,7 @@ def _reach_line(r: dict) -> str:
     where = f"{_show(r['path'])}:{r['line']}"
     kind = f"{r['category']} {r['mode']} " if r.get("mode") else f"{r['category']} "
     tail = " (by pattern)" if r.get("certain") is False else ""
+    tail += _beyond_text(r["beyond"]) if r.get("beyond") else ""
     if r["hops"] == 0:
         return f"{kind}{r['sink']} at {where} (in the handler){tail}"
     path = " > ".join(r["via"]) + (" > ..." if r["via_cut"] else "")
@@ -128,8 +159,11 @@ def render(data: dict, name: str) -> str:
         lines.append("Sinks no entry reaches (internal, or reached in ways the graph cannot see):")
         lines.extend(
             f"- {u['category']} {u['sink']} at {_show(u['path'])}:{u['line']} in {u['symbol']}"
+            + (_beyond_text(u["beyond"]) if u.get("beyond") else "")
             for u in data["unreached"]
         )
+    if data.get("beyond") and (line := surface_beyond.text(data["beyond"], _show)):
+        lines.insert(1, line)
     return _fit(lines)
 
 
@@ -149,16 +183,24 @@ def answer(
     state = host.state_dir()
     sym = hook_common.symbols(repo, state, session_id)
     extra = surface.db_sinks(sym, table_map.read(repo, state).uses) if table_map.enabled() else []
+    beyond = surface_beyond.read(repo, sym, state, session_id) if surface_beyond.enabled() else None
+    extra = [*extra, *beyond.sinks] if beyond else extra
+    notes = beyond.notes if beyond else None
     data = surface.build(sym, extra, skip=is_test)
     rows = data["entries"]
     if rel is not None:
         rows = [(e, f) for e, f in rows if e.path in rel or any(r.path in rel for r in f)]
     limit = min(max(0, limit), MAX_LIMIT)
     out = {
-        "entries": [_entry(e, f) for e, f in rows[:limit]],
+        "entries": [_entry(e, f, notes) for e, f in rows[:limit]],
         "unreached": [
             {"sink": n, "category": surface.category(n), "path": _safe(p), "symbol": label(q)}
             | {"line": ln}
+            | (
+                {"beyond": _beyond(notes[(p, q, n, ln)])}
+                if notes and (p, q, n, ln) in notes
+                else {}
+            )
             for p, q, n, ln in data["unreached"][:limit]
             if rel is None or p in rel
         ],
@@ -170,5 +212,11 @@ def answer(
             "unreached": len(data["unreached"]),
         },
     }
+    if beyond is not None:
+        out["beyond"] = beyond.summary()
+        hide = surface_beyond.hidden()
+        out["beyond"]["followed"] = {
+            k: "(hidden)" if hide else _safe(v) for k, v in out["beyond"]["followed"].items()
+        }
     done = {"ok": True, **out, "complete": True, "text": render(out, repo.name), "caveat": CAVEAT}
     return link_failed(sym, done)

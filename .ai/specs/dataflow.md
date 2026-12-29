@@ -7,7 +7,7 @@ where it is stored and read back. Update when that path changes. -->
 
 - A git checkout on the caller's disk: tracked files, the working tree, and `git log`. A past commit is read straight from git objects; nothing is checked out.
 - Manifests and lockfiles (`pyproject.toml`, `package.json`, `tsconfig.json`, `go.mod`, `Cargo.toml`, `uv.lock`, `go.sum`, `Cargo.lock` and the like).
-- Sibling checkouts, for `links`, `variants` and `docs`, found under `MEMORY_XRAY_REPOS` or a few common folders under the home directory.
+- Sibling checkouts, for `links`, `variants`, `docs` and `surface`, found under `MEMORY_XRAY_REPOS` or a few common folders under the home directory.
 - Hook payloads from an editor session (the tool call being made and its session id).
 - With gingugu: memories that name a file (scar tissue) and board posts that name a range, both through `host`.
 
@@ -17,7 +17,8 @@ where it is stored and read back. Update when that path changes. -->
 2. The adapter for each file's language parses it into JSON-safe records; `parse_cache` reuses records for bytes it has seen.
 3. `extract` resolves imports into edges and marks tests and entry points; `rank` scores what the code leans on.
 4. `symbols` and the language linkers resolve calls into a call graph, following callbacks, stored values, typed chains and interface dispatch where the target is knowable.
-5. A map or tool reads those graphs and answers one question. `summary` can cut any answer down to its totals and headline (gingugu's `summary=True`; the command has no such option).
+5. For `surface`, calls that leave the repo (`Symbols.outs`) are followed: `surface_siblings` picks the sibling checkout that is the declared dependency, its symbol graph is built through the same guarded git and caches, and the sinks reached there (and through the packages it calls, three deep) are merged in as sinks of the call site before the map is built.
+6. A map or tool reads those graphs and answers one question. `summary` can cut any answer down to its totals and headline (gingugu's `summary=True`; the command has no such option).
 
 ## Storage and Retrieval
 

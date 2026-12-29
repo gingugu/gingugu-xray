@@ -22,6 +22,25 @@ All notable changes to this project are documented here. The format follows
   Limits: a call inside a macro's arguments is not seen; a generic's method and
   an inferred type stay unresolved; a router nested under a prefix (`.nest`,
   `web::scope`) is listed without it; warp filters are not read.
+- **The surface map follows a call out of the repo.** A handler that hands its
+  work to another package used to look like a handler that reaches nothing.
+  `surface` now follows a call into another Python package into the sibling
+  checkout that provides it, and on into the packages that one calls, up to
+  three packages deep. A sink reached there is listed against the call site in
+  your repo and marked `beyond`, with the package function called, the checkout
+  the sink is in, its file and line, and the checkouts the path went through.
+  - A sibling is followed only when your `pyproject.toml` declares the
+    dependency, the sibling's `pyproject.toml` names that project, it holds the
+    package, and it is the only sibling that does. A folder that merely
+    contains the package, or two checkouts claiming one project, are not
+    followed.
+  - What was not followed is counted at every level: `beyond.not_followed`
+    (calls into packages that were not read) and `beyond.unresolved` (calls
+    into a package that was read, to a name that is not a definition there,
+    such as a re-export). "No sink listed" is never "no sink reached".
+  - Limits: Python only; an installed package with no sibling checkout is not
+    read; at most 8 checkouts a map and 8 distinct sinks a call.
+  - `MEMORY_XRAY_BEYOND=off` keeps the map inside the repo.
 
 ### Security
 
@@ -37,6 +56,10 @@ All notable changes to this project are documented here. The format follows
   file can show as modified in a brief. This matters for a checkout that
   arrived with its `.git` directory, such as an archive or a shared folder;
   `git clone` does not carry that config.
+- A checkout whose config points its working tree at another directory
+  (`core.worktree`) is refused: git would list and read that directory as if it
+  were the repo. That includes a folder that is itself a git directory (no
+  `.git` inside it). A submodule's own setting, which git writes, still works.
 - CI and release actions are pinned to commit hashes, with Dependabot proposing
   updates.
 

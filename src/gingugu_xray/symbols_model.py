@@ -29,6 +29,7 @@ Node = tuple[str, str]  # (path, qual)
 Sink = tuple[str, str, str, int]  # (path, caller qual, catalogue name, line)
 Param = tuple[str, str, str]  # (fn path, fn qual, parameter name)
 SqlConst = tuple[str, int, int, str, str, int]  # (const path, start, end, user path, scope, line)
+Out = tuple[str, str, str, str, int]  # (path, caller qual, import spec, item name, line)
 Capped = tuple[str, str, str, int]  # (path, caller qual, method, implementers)
 Flow = tuple[str, str, int, str, str]  # (site path, site qual, site line, value path, value qual)
 
@@ -70,6 +71,10 @@ class Symbols:
     virtual: dict[Key, int] = field(default_factory=dict)  # caller -> an implementer's method
     capped: list[Capped] = field(default_factory=list)  # calls with more implementers than the cap
     failed: tuple[str, ...] = ()  # languages whose linking raised: their call graph is missing
+    outs: list[Out] = field(default_factory=list)  # calls into another package (surface_beyond)
+    # (module file, name) -> the definition it shows under that name: a re-export, or a
+    # constructor a class inherits. For a checkout that calls into this one (beyond/).
+    aliases: dict[Node, Node] = field(default_factory=dict)
 
 
 def link_failed(sym: Symbols, out: dict) -> dict:
@@ -114,6 +119,8 @@ def to_json(sym: Symbols) -> dict:
         "virtual": [[*k, n] for k, n in sym.virtual.items()],
         "capped": [list(c) for c in sym.capped],
         "failed": list(sym.failed),
+        "outs": [list(o) for o in sym.outs],
+        "aliases": [[*k, *v] for k, v in sym.aliases.items()],
     }
 
 
@@ -136,6 +143,8 @@ def from_json(data: object) -> Symbols | None:
         "capped",
         "failed",
         "mapped",
+        "outs",
+        "aliases",
     }  # older graphs lack these
     if not isinstance(data, dict) or not keys <= set(data) <= keys | use:
         return None
@@ -176,6 +185,8 @@ def from_json(data: object) -> Symbols | None:
         capped=[(c[0], c[1], c[2], c[3]) for c in data["capped"]],
         mapped={(e[0], e[1], e[2], e[3]): e[4] for e in data["mapped"]},
         failed=tuple(failed),
+        outs=[(o[0], o[1], o[2], o[3], o[4]) for o in data["outs"]],
+        aliases={(a[0], a[1]): (a[2], a[3]) for a in data["aliases"]},
     )
 
 

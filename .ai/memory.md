@@ -16,7 +16,7 @@ Package `gingugu_xray` (`src/gingugu_xray/`, 223 modules, each under 300 lines).
 | Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `rust.py` and `rust_*` (tree-sitter; `rust_cargo.py` reads `Cargo.toml`, `rust_modules.py` places each file in its crate's module tree), `terraform*.py` (own scanner) |
 | Graph math | `rank.py`, `hotspots.py`, `history.py` | Directed rank, blast, churn, co-change, blind spots |
 | Symbols | `symbols*.py` | Definitions, calls and call resolution (the symbol graph), value use, dispatch |
-| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them |
+| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them. `surface_beyond.py` follows a call into another Python package into the sibling checkout that provides it (`Symbols.outs`; `surface_siblings.py` decides which sibling that is), up to 3 packages deep, and counts the calls it could not follow at every level |
 | Fact maps | `env_*.py`, `table_*.py`, `dep_*.py`, `docs_*.py`, `file_facts.py` | Env vars, DB tables, third-party packages, doc citations |
 | Cross-repo | `links/`, `variants*.py`, `repo_id.py` | What sibling checkouts depend on, near-copies and their drift |
 | Change over time | `drift*.py`, `brief.py` | Structure across a revision range, the brief for a change |
@@ -32,7 +32,7 @@ Package `gingugu_xray` (`src/gingugu_xray/`, 223 modules, each under 300 lines).
 - **Command:** `gingugu-xray <command>` (entry point `gingugu_xray.cli:run`). Exit 0 ok, 1 on a git or X-ray failure, 2 on bad usage.
 - **Host contract:** `host.__all__` is `state_dir`, `version`, `namespace`, `scar_hits`, `can_read`, `require_write`. gingugu answers each one in its `gingugu/xray_host.py`. A new question is added on both sides in the same release pair.
 - **Imported by gingugu:** `cli.main`, the hook modules, the `*_tool` modules (including `links.tool`), `brief`, `extract`, `store`, `local`, `summary`, `scar_query`, `shown`, `board_brief`, `ledger`. gingugu pins `gingugu-xray>=0.1,<0.2`, so a breaking change to any of these is a minor bump here and a pin change there.
-- **Switches:** `GINGUGU_XRAY_STATE` (standalone state root, absolute), `MEMORY_XRAY_REPOS` (folders searched for sibling checkouts), and the on/off switches `MEMORY_XRAY_MAP`, `_HISTORY`, `_SURFACE`, `_TRIPWIRE`, `_ROUTES`, `_TABLES`, `_ENV`, `_DEPS`, `_DOCS`, `_LINKS`, `_SCARS`, `_BOARD`.
+- **Switches:** `GINGUGU_XRAY_STATE` (standalone state root, absolute), `MEMORY_XRAY_REPOS` (folders searched for sibling checkouts), and the on/off switches `MEMORY_XRAY_MAP`, `_HISTORY`, `_SURFACE`, `_TRIPWIRE`, `_ROUTES`, `_TABLES`, `_ENV`, `_DEPS`, `_DOCS`, `_LINKS`, `_SCARS`, `_BOARD`, `_BEYOND`.
 
 ## Data Model
 

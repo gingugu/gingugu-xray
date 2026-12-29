@@ -54,8 +54,10 @@ __all__ = ["EXTRACTOR_VERSION", "Edge", "Extraction", "FileInfo", "XrayError", "
 # 21: round 2 - deeper typed chains, self-held factories, default-lambda defs + self
 # stores, TS class-field arrows as members, class-view body starts.
 # 22: a list display compared against is not a value use (refs).
-# 24: Rust files are read (rust adapter).
-EXTRACTOR_VERSION: int = 24
+# 23: calls into other packages are kept (Symbols.outs), for surface_beyond.
+# 24: outs carry the import spec and the item apart; Symbols.aliases (re-exports, inherited inits).
+# 25: Rust files are read (rust adapter).
+EXTRACTOR_VERSION: int = 25
 MAX_FILE_BYTES: int = 2_000_000  # real source is far smaller; read at call time
 MAX_TOTAL_BYTES: int = 256_000_000  # vite's sources are ~10MB; read at call time
 

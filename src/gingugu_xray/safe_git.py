@@ -32,9 +32,15 @@ checkout can neither add a command nor swap one of the user's for its own. The
 one exception is deliberate: a checkout that sets ``lfs.extension.*`` (commands
 git-lfs itself would run) has the LFS filter switched off for these reads.
 
+A checkout whose config points its working tree at another directory
+(``core.worktree``) is refused outright: git would list and read that directory
+as if it were the repo. A submodule's own setting, which git writes and which
+names the directory the submodule sits in, is not a redirect and passes.
+
 Known limit: a checkout that sets ``filter.<name>.process`` over a filter the
-user defines with ``clean``/``smudge`` only has that filter skipped (an empty
-``process`` is not the same as none), so such a file can read as modified.
+user defines with ``clean``/``smudge`` only has that filter skipped, so such a
+file can read as modified. git has no way to unset a key from outside, and an
+empty ``process`` switches the whole filter off (measured).
 """
 
 from __future__ import annotations
@@ -62,6 +68,7 @@ _HOOK = re.compile(r"^hook\.(.*)\.(?:command|event)$", re.S)
 _LFS_EXTENSION = re.compile(r"^lfs\.extension\.", re.S)
 _LFS_FILTER = ("filter.lfs.clean", "filter.lfs.smudge", "filter.lfs.process")
 _REPO_SCOPES = frozenset({"local", "worktree"})
+_WORKTREE = "core.worktree"
 _NO_DRIVERS = ("--no-ext-diff", "--no-textconv")
 _NO_SUBMODULES = ("--ignore-submodules=all",)  # their config was never screened
 _FLAGS = {
@@ -134,7 +141,8 @@ def env(cwd: Path, timeout: float | None = None) -> dict[str, str]:
     """
     out = {**os.environ, **_FIXED_ENV}
     limit = CONFIG_TIMEOUT_S if timeout is None else min(timeout, CONFIG_TIMEOUT_S)
-    pairs = overrides(_entries(cwd, out, limit))
+    entries = _entries(cwd, out, limit)
+    pairs = overrides(entries)
     try:  # after any the caller's own environment already carries
         start = max(0, int(out.get("GIT_CONFIG_COUNT", "0")))
     except ValueError:
@@ -143,7 +151,55 @@ def env(cwd: Path, timeout: float | None = None) -> dict[str, str]:
         out[f"GIT_CONFIG_KEY_{n}"] = key
         out[f"GIT_CONFIG_VALUE_{n}"] = value
     out["GIT_CONFIG_COUNT"] = str(start + len(pairs))
+    if any(scope in _REPO_SCOPES and key == _WORKTREE for scope, key, _ in entries):
+        _refuse_a_redirect(cwd, out, limit)  # with every override above in force
     return out
+
+
+def _checkout_root(cwd: Path) -> Path | None:
+    """The nearest directory at or above ``cwd`` holding a ``.git`` entry: where
+    git would put the working tree if no config said otherwise."""
+    here = Path(os.path.realpath(cwd))
+    for folder in (here, *here.parents):
+        if (folder / ".git").exists():
+            return folder
+    return None
+
+
+def _refuse_a_redirect(cwd: Path, env: dict[str, str], timeout: float) -> None:
+    """Raise unless the working tree git will use is the checkout ``cwd`` is in.
+
+    With no ``.git`` above ``cwd`` the repository is either named from outside
+    (``GIT_DIR``: the user's choice, let through) or a bare-layout folder whose
+    own config then has no business naming a working tree: refused.
+    """
+    root = _checkout_root(cwd)
+    if root is None:
+        if env.get("GIT_DIR"):
+            return
+        raise ConfigUnreadable(
+            "a repository with no working tree of its own names one in its config (core.worktree)"
+        )
+    try:
+        proc = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            env=env,
+            capture_output=True,
+            check=False,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ConfigUnreadable(f"git rev-parse took over {timeout:g}s") from exc
+    named = proc.stdout.decode("utf-8", "surrogateescape").strip()
+    try:  # the same folder, however its path is spelled (case folds on macOS)
+        same = proc.returncode == 0 and bool(named) and os.path.samefile(named, root)
+    except OSError:
+        same = False
+    if not same:
+        raise ConfigUnreadable(
+            "the checkout's config points its working tree at another directory (core.worktree)"
+        )
 
 
 def flags(subcommand: str = "") -> tuple[str, ...]:
