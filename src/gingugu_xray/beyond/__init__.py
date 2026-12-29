@@ -90,9 +90,9 @@ class Declaring:
 
 
 def _registry() -> tuple[Reader, ...]:
-    from . import python
+    from . import go, python
 
-    return (python.READER,)
+    return (python.READER, go.READER)
 
 
 READERS: tuple[Reader, ...] = _registry()
