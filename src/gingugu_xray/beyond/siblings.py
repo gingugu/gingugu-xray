@@ -31,6 +31,7 @@ from .. import dep_scan, repo_id
 MAX_SIBLINGS = 400  # checkouts looked at for one map
 MAX_GROUPS = 64  # group folders looked into per search root
 MAX_MANIFEST_BYTES = 256_000
+MAX_MANIFESTS = 24  # manifest files read at one root (requirements*.txt can be many)
 MANIFESTS = dep_scan.MANIFESTS  # the root-level files that declare dependencies
 _FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
@@ -49,7 +50,7 @@ def toml(path: Path) -> dict:
     data = read(path)
     try:
         parsed = tomllib.loads(data.decode("utf-8")) if data is not None else {}
-    except ValueError:
+    except (ValueError, RecursionError):  # a manifest nested to the hilt is no manifest
         return {}
     return parsed if isinstance(parsed, dict) else {}
 
@@ -72,6 +73,8 @@ def declared(root: Path) -> list[dep_scan.Declared]:
     """Every dependency the manifests at ``root`` declare."""
     found: dict[str, bytes] = {}
     for child in repo_id.entries(root):
+        if len(found) >= MAX_MANIFESTS:
+            break
         if any(fnmatch.fnmatch(child.name, pattern) for pattern in MANIFESTS):
             if (data := read(child)) is not None:
                 found[child.name] = data
@@ -107,9 +110,22 @@ class Siblings:
         if reader.lang not in self._by_identity:
             index: dict[str, list[Path]] = {}
             for child in self._checkouts():
-                if name := reader.identity(child):
+                try:
+                    names = reader.identity(child) or ()
+                except Exception:  # noqa: BLE001 - a checkout that cannot say who it is, is nobody
+                    names = ()
+                for name in (names,) if isinstance(names, str) else names:
                     index.setdefault(name, []).append(child)
             self._by_identity[reader.lang] = index
         named = self._by_identity[reader.lang].get(reader.same(declared_name), ())
         held = [c for c in named if reader.holds(c, package)]
         return held[0] if len(held) == 1 else None
+
+    def known(self, path: Path) -> Path | None:
+        """The sibling checkout that IS the folder ``path``, or None: the same plain
+        name and the same caps apply as to one found by name."""
+        try:
+            real = os.path.realpath(path)
+        except OSError:
+            return None
+        return next((c for c in self._checkouts() if os.path.realpath(c) == real), None)

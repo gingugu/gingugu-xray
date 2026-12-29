@@ -29,7 +29,8 @@ MAX_REACH = 20  # per entry in the answer; the total is always whole
 SHOWN = 3  # per entry in the text
 MAX_CHARS = 8800
 CAVEAT = (
-    "Static call graph (Python, TS/JS, Go), a lower bound: a handler reached through "
+    "Static call graph (Python, TS/JS, Go, Rust; Terraform adds the Lambdas and modules it "
+    "deploys as entries), a lower bound: a handler reached through "
     "an untyped value, an interface or a callback can have more reach than listed, and "
     "an entry registered in a form the catalogue does not know is not listed. A listed "
     "path exists in the code; whether outside input flows along it is not checked. "
@@ -49,7 +50,8 @@ CAVEAT = (
     "necessarily this one. An interface from outside the repo (a library's, like an ORM "
     "engine) is not followed yet. Test files are left out. A sink marked 'beyond' is "
     "reached inside another package, read from the sibling checkout that provides it "
-    "(Python; up to 3 packages deep; only a dependency the calling checkout declares, "
+    "(Python, Go, Rust, TS/JS, Terraform module sources; up to 3 packages deep; only a "
+    "dependency the calling checkout declares, "
     "and only when exactly one sibling checkout is that project): the path and line "
     "shown are where this repo calls out, the note says where the sink is and which "
     "checkouts the path goes through. 'not_followed' counts calls into packages that "
@@ -81,9 +83,10 @@ def _reach(r: surface.Reach, notes: dict | None = None) -> dict:
 
 def _beyond(note: dict) -> dict:
     if surface_beyond.hidden():  # that a sink is reached, not where the sibling keeps it
-        return {"call": note["call"], "hops": note["hops"], "hidden": True}
+        return {"call": _safe(note["call"]), "hops": note["hops"], "hidden": True}
     return {
         **note,
+        "call": _safe(note["call"]),
         "repo": _safe(note["repo"]),
         "path": _safe(note["path"]),
         "through": [_safe(r) for r in note["through"]],
@@ -183,7 +186,11 @@ def answer(
     state = host.state_dir()
     sym = hook_common.symbols(repo, state, session_id)
     extra = surface.db_sinks(sym, table_map.read(repo, state).uses) if table_map.enabled() else []
-    beyond = surface_beyond.read(repo, sym, state, session_id) if surface_beyond.enabled() else None
+    beyond = (
+        surface_beyond.read(repo, sym, state, session_id, own=tuple(extra))
+        if surface_beyond.enabled()
+        else None
+    )
     extra = [*extra, *beyond.sinks] if beyond else extra
     notes = beyond.notes if beyond else None
     data = surface.build(sym, extra, skip=is_test)
@@ -213,10 +220,12 @@ def answer(
         },
     }
     if beyond is not None:
-        out["beyond"] = beyond.summary()
-        hide = surface_beyond.hidden()
-        out["beyond"]["followed"] = {
-            k: "(hidden)" if hide else _safe(v) for k, v in out["beyond"]["followed"].items()
+        shown = beyond.summary(hide=surface_beyond.hidden())
+        out["beyond"] = {
+            **shown,
+            "followed": {_safe(k): _safe(v) for k, v in shown["followed"].items()},
+            "not_followed": {_safe(k): n for k, n in shown["not_followed"].items()},
+            "unresolved": {_safe(k): n for k, n in shown["unresolved"].items()},
         }
     done = {"ok": True, **out, "complete": True, "text": render(out, repo.name), "caveat": CAVEAT}
     return link_failed(sym, done)

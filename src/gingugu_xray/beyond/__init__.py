@@ -23,6 +23,11 @@ are ``dep_scan``'s answer, the same rule the dependency map uses (``Declaring``)
 a language whose reference is its own declaration (a Terraform module source)
 answers for itself.
 
+``name`` may be ``symbols_out.OPAQUE`` (``?``): the call lands in that package but
+the linker cannot say what in it is called. ``locate`` finds nothing for it, so
+it is counted and never followed. A linker hands one over rather than drop a
+call it knows leaves the repo.
+
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
 to ``siblings.MANIFESTS`` if ``dep_scan`` does not already read it.
@@ -36,6 +41,10 @@ from typing import Protocol
 from .. import dep_scan
 from ..symbols import Symbols
 from ..symbols_model import Node
+
+# Per-map scratch for readers (a module map, a parsed manifest): keyed by the reader,
+# cleared by ``surface_beyond.read`` before and after each map.
+memo: dict = {}
 
 
 class Reader(Protocol):
@@ -52,9 +61,11 @@ class Reader(Protocol):
         (``siblings.declared``) depends on ``package``; None when it does not."""
         ...
 
-    def identity(self, root: Path) -> str | None:
+    def identity(self, root: Path) -> str | list[str] | None:
         """The project the checkout at ``root`` says it is, spelled so that it
-        equals ``same`` of the name a dependent declares; None when it says none."""
+        equals ``same`` of the name a dependent declares; None when it says none.
+        Several names when it can be meant in several ways (a Terraform module's
+        repo by its origin, or by its folder from a relative source)."""
         ...
 
     def same(self, declared: str) -> str:
@@ -91,9 +102,9 @@ class Declaring:
 
 
 def _registry() -> tuple[Reader, ...]:
-    from . import python, rust
+    from . import go, python, rust, terraform, typescript
 
-    return (python.READER, rust.READER)
+    return (python.READER, go.READER, typescript.READER, terraform.READER, rust.READER)
 
 
 READERS: tuple[Reader, ...] = _registry()

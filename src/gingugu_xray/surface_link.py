@@ -39,7 +39,7 @@ Value = Callable[[str, str, str, str, str], "sm.Ref | None"]
 MAX_PER_FILE = 2000  # entry and mount records linked per file
 MAX_OUTS = 20000  # calls into other packages kept for one language's graph
 _SPEC = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_.@/+~-]{0,299}")
-_ITEM = re.compile(r"(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")
 
 
 def _is_nest(e: Entry) -> bool:
@@ -142,7 +142,7 @@ class Collector:
             if form == "i":
                 span = next(s for s in spans[scope] if (s[0], s[1]) == (start, end))
                 nodes, direct = tuple(sorted(span[2])), tuple(sorted(set(span[3])))
-                e = Entry(rel, label, kind, line, scope, nodes, direct, True, method, route)
+                e = Entry(rel, label, kind, line, scope, nodes, direct, True, method, route, end)
             else:
                 if form == "d":
                     node = (rel, x) if x in self.defs.get(rel, {}) else None

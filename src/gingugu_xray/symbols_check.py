@@ -136,9 +136,9 @@ def _is_direct(d: object) -> bool:
 
 
 def _is_entry(e: object) -> bool:
-    if not (isinstance(e, list) and len(e) == 10 and isinstance(e[2], str)):
+    if not (isinstance(e, list) and len(e) == 11 and isinstance(e[2], str)):
         return False
-    path, label, kind, line, handler, nodes, direct, inline, method, route = e
+    path, label, kind, line, handler, nodes, direct, inline, method, route, end = e
     return (
         sr.is_method(method)
         and sr.is_route(route)
@@ -146,6 +146,7 @@ def _is_entry(e: object) -> bool:
         and cat.is_label(label)
         and kind in cat.KINDS
         and _count(line)
+        and _count(end)
         and _qual(handler, module_ok=True)
         and isinstance(inline, bool)
         and isinstance(nodes, list)
@@ -155,8 +156,9 @@ def _is_entry(e: object) -> bool:
     )
 
 
-_SPEC = re.compile(r"[A-Za-z0-9_@][A-Za-z0-9_.@/+~-]{0,299}")  # an import, in any language
-_ITEM = re.compile(r"(?:[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")  # "" or a dotted name
+# An import in any language, or a Terraform module source (``../x``, ``git::https://h/o/r.git//d?ref=v1``).
+_SPEC = re.compile(r"[A-Za-z0-9_@.][A-Za-z0-9_.@/+~:?=&%-]{0,299}")
+_ITEM = re.compile(r"(?:\?|[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*){0,7})?")  # "" or a dotted name
 
 
 def _is_out(o: object) -> bool:

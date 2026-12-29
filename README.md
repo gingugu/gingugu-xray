@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other Python packages and Rust crates you have checked out beside the repo
+- **Surface**: entry points (routes, handlers, commands) and the sinks they may reach, including sinks inside other packages you have checked out beside the repo (Python, Go, Rust, TypeScript and JavaScript, Terraform modules)
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
@@ -150,6 +150,7 @@ MEMORY_XRAY_MAP=off            # Turn the read hook off: map, history, surface a
 MEMORY_XRAY_HISTORY=off        # Silence the history note
 MEMORY_XRAY_SURFACE=off        # Silence the surface note
 MEMORY_XRAY_BEYOND=off         # Keep the surface map inside the repo: do not follow calls into sibling checkouts
+MEMORY_XRAY_BEYOND=names       # Follow, but keep each sibling's folder, file and line out of the answer
 MEMORY_XRAY_TRIPWIRE=off       # Turn the edit hooks off: the stop before a blind edit, the note after, shell-write detection, test-run recording
 MEMORY_XRAY_ROUTES=off         # Turn the route map off
 MEMORY_XRAY_TABLES=off         # Turn the table map off

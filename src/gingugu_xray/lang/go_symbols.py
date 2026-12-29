@@ -30,6 +30,7 @@ from ..symbols_walk import MODULE
 from . import factory_link, go_flow
 from .go_dispatch import GoDispatch
 from .go_symbols_orm import GoOrm
+from .go_symbols_out import GoOuts
 from .go_symbols_value import value_resolver
 from .go_testonly import TestOnly
 
@@ -79,6 +80,7 @@ class _Linker:
         self._index()
         self.orm = GoOrm(self)  # typed database-client receivers
         self.disp = GoDispatch(self)  # calls on repo interfaces
+        self.outs = GoOuts(self)  # calls that land in another module (beyond)
 
     def _index(self) -> None:
         for rel, r in self.raws.items():
@@ -243,7 +245,9 @@ class _Linker:
                 target = self._call(rel, rec)
                 node = target if isinstance(target, tuple) else None
                 ext = self._ext_name(rel, rec) if target == _EXT else None
-                col.call(rel, rec, node, ext or (self.orm.name(rel, rec) if not node else None))
+                named = ext or (self.orm.name(rel, rec) if not node else None)
+                col.call(rel, rec, node, named)
+                self.outs.call(col, rel, rec, node, ext, named)
                 if target == _EXT:
                     out.external += 1
                 elif target is None:
@@ -264,15 +268,18 @@ class _Linker:
                         out.edges[edge] = out.edges.get(edge, 0) + 1
                 if (name := self.orm.chain(rel, rec)) is not None:
                     col.call(rel, [rec[0], "a", rec[2], rec[3], rec[4]], None, name)
+                self.outs.chain(col, rel, rec, name)
             for rec in r.get("kcalls", ()):  # f(..).m(..).n(..): typed by each step's result
                 if (name := self.orm.kcall(rel, rec)) is not None:
                     col.call(rel, [rec[0], "a", rec[2], rec[3], rec[4]], None, name)
+                self.outs.kcall(col, rel, rec, name)
             start = len(col.entries)
             col.close(rel, resolve, value)
             factory_link.attach(col, start, wrappers)
         col.finish()
         go_flow.link(self, out, _EXT)
-        out.sinks, out.entries = col.sinks, col.entries
+        out.sinks, out.entries, out.outs = col.sinks, col.entries, col.outs
+        out.aliases = self.outs.aliases()
         TestOnly(self).prune(out)  # no dispatch to a double only tests build
         return out
 

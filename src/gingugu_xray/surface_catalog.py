@@ -23,7 +23,7 @@ from . import surface_orm as orm
 
 # Most dangerous first: the order the map is read in.
 CATEGORIES = ("exec", "eval", "deserialize", "sql", "fs", "secret", "net", "db")
-KINDS = ("http", "mcp", "cli", "task", "main", "lambda")
+KINDS = ("http", "mcp", "cli", "task", "main", "lambda", "iac")
 SQL_BUILT = "sql.built"  # a query string assembled at runtime (walkers flag it)
 MAX_LABEL = 80
 

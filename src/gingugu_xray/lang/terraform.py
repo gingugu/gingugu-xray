@@ -22,7 +22,7 @@ import posixpath
 from pathlib import PurePosixPath
 
 from ..model import PACKAGE, Edge, FileInfo, LangResult
-from . import terraform_parse
+from . import terraform_lambda, terraform_parse, terraform_surface
 
 _LOCAL = ("./", "../")
 TEST_EXT = ".tftest.hcl"
@@ -41,17 +41,23 @@ def _target(directory: str, source: str) -> str | None:
     return target
 
 
-def _code(d: str, row: list[str], archives: dict[str, tuple[str, str]]) -> str | None:
-    """The Python file one Lambda row names, from the ``.tf`` file's directory ``d``."""
-    handler, how, value = row
-    module = handler.rsplit(".", 1)[0].replace(".", "/") + ".py"
+def _code(d: str, row: list, archives: dict[str, tuple[str, str]]) -> str | None:
+    """The file one Lambda row names, from the ``.tf`` file's directory ``d``: a
+    Python file, or for a Node handler the module path with no extension
+    (``terraform_surface`` tries the extensions once every language has landed)."""
+    handler, how, value, family = row[0], row[1], row[2], row[5]
+    if family == terraform_lambda.PYTHON:
+        module = handler.rsplit(".", 1)[0].replace(".", "/") + ".py"
+    else:
+        module = handler.rsplit(".", 1)[0]
     if how == "archive":
         if value not in archives:
             return None
         kind, path = archives[value]
         return _target(d, path if kind == "file" else posixpath.join(path, module))
     if how == "path":
-        return _target(d, value if value.endswith(".py") else posixpath.join(value, module))
+        whole = value.endswith((".py", *terraform_surface.NODE_EXTS))
+        return _target(d, value if whole else posixpath.join(value, module))
     return f"{SUFFIX}{value}/{module}"  # "zip": the stem names the source directory
 
 
@@ -109,7 +115,7 @@ class TerraformAdapter:
                             add(rel, dst)
                     elif ref.startswith(("var.", "local.", "module.", "data.")):
                         out.unresolved += 1
-                for _name, source in raw["mods"]:
+                for _name, source, _line in raw["mods"]:
                     if not source.startswith(_LOCAL):
                         out.external += 1
                         continue
@@ -120,6 +126,8 @@ class TerraformAdapter:
                     called.add(target)
                     add(rel, f"terraform:{target}")
                 for row in raw["lambdas"]:
+                    if row[5] != terraform_lambda.PYTHON:
+                        continue  # a Node file is found in ``terraform_surface.settle``
                     code = _code(d, row, archives[d])
                     if code is None:
                         out.unresolved += 1
@@ -139,6 +147,9 @@ class TerraformAdapter:
             out.files.append(FileInfo(pkg, False, False, self.name, PACKAGE))
             out.edges.extend(Edge(pkg, rel, "member", True) for rel in files)
         out.edges.extend(edges.values())
+        out.symbols, out.deferred = terraform_surface.build(
+            raws, dirs, called, lambda d, row: _code(d, row, archives[d]), _target
+        )
         return out
 
 
