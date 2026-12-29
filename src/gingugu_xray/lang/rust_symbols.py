@@ -236,7 +236,9 @@ class _Linker:
         spec, name = (hit[1], hit[2]) if hit is not None and hit[0] == "e" else ("", "")
         ext = f"{spec}.{name}".strip(".") if name else None
         col.call(rel, rec, node, ext)
-        if ext and spec and cat.sink("rust", ext) is None:
+        head = spec.partition(".")[0]
+        crate = head and head not in _PRELUDE and head not in PRIMITIVES and head[:1].islower()
+        if ext and crate and cat.sink("rust", ext) is None:
             # Leaves the crate and is no sink itself: handed over with the crate
             # path and the item apart, for `beyond` to follow or count.
             col.leave(rel, rec, *rust_symbols_out.handoff(spec, name))

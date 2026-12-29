@@ -159,7 +159,8 @@ def test_a_bare_path_head_in_a_file_with_a_glob_import_names_no_crate():
     declared could not compile anyway."""
     from gingugu_xray import dep_cargo
 
-    text = "use super::*;\nuse serde::Serialize;\nfn f() { util::helper(); serde_json::to_string(&1); }\n"
+    body = "fn f() { util::helper(); serde_json::to_string(&1); }\n"
+    text = "use super::*;\nuse serde::Serialize;\n" + body
     assert dep_cargo.imports(text) == ["serde"]
     plain = "use serde::Serialize;\nfn f() { serde_json::to_string(&1); }\n"
     assert dep_cargo.imports(plain) == ["serde", "serde_json"]  # no glob: a bare head is a crate

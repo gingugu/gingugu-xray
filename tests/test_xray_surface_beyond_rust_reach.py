@@ -142,3 +142,9 @@ def test_a_pub_extern_crate_re_exports_the_whole_crate(roots: Path):
     assert out["beyond"]["followed"] == {"helper_lib": "helper-lib", "inner_lib": "inner-lib"}
     note = next(r["beyond"] for e in out["entries"] for r in e["reach"] if r.get("beyond"))
     assert note["through"] == ["helper-lib", "inner-lib"] and note["path"] == "src/lib.rs"
+
+
+def test_the_prelude_and_the_standard_library_are_never_counted_as_packages(roots: Path):
+    body = 'let _v: Vec<u8> = Vec::new(); let _s = String::from("a"); let _b = Box::new(1); let _n = usize::from(1u8); std::mem::drop(_b);'
+    out = _app(roots, body)
+    assert out["beyond"]["not_followed"] == {} and out["beyond"]["unresolved"] == {}
