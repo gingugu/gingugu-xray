@@ -6,6 +6,13 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
+- **TS/JS values that define each other (2026-12-30, `fix/ts-cyclic-values`, unreleased).** Found by running
+  `surface` on gingugu with the dependency follow: `vite`'s bundled output sent `ts_symbols_orm._var` ->
+  `ts_symbols_returns.of_ref` -> `_var` round until `RecursionError`, which `symbols_guard.contained` turned
+  into no call graph for the package. `_var` now refuses a variable it is already typing (`_asking`).
+  `vite` links: 3,288 edges, 32 sinks, where it had none. `EXTRACTOR_VERSION` 30.
+  Tests: `test_xray_symbols_ts_cycles.py`.
+
 - **Rust reader (2026-12-29, #7). RELEASED in 0.2.0.**
   A fourth code language, covered by every map Go is covered by. `EXTRACTOR_VERSION` 29.
   - Reading: `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range; `is_test` by Cargo's layout:

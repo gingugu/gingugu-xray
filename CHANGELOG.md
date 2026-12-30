@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A JavaScript package whose values define each other keeps its call graph.**
+  Bundled code reuses names (`a = b.m(); b = a.n()`), and one such pair made
+  the TypeScript/JavaScript linker give up on the whole tree, so every sink in
+  it went unseen (`vite`, read as an installed dependency, was one). The value
+  is now left untyped and the rest links. The cached graph rebuilds once.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

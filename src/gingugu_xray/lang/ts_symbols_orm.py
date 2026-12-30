@@ -29,6 +29,7 @@ class TsOrm:
             for b in raw.get("bases", ()):
                 self._bases.setdefault((rel, b[0]), []).append(b)
         self._model: dict[tuple[str, str], str | None] = {}
+        self._asking: set[tuple[str, str, str]] = set()  # variables being typed right now
         self.returns = TsReturns(self)  # a value a call or a member path gives
 
     # --- types ------------------------------------------------------------------------
@@ -95,7 +96,16 @@ class TsOrm:
         L = self.L
         found, ref, scope = L._typed(rel, caller, name)
         if found:
-            return self.of_ref(rel, scope, ref) if ref else None
+            # `a = b.m(); b = a.n()` (bundled code reuses names): a value being asked
+            # about while it is being worked out has no type to give.
+            key = (rel, scope, name)
+            if not ref or key in self._asking:
+                return None
+            self._asking.add(key)
+            try:
+                return self.of_ref(rel, scope, ref)
+            finally:
+                self._asking.discard(key)
         target = L._name(rel, caller, name)
         if isinstance(target, tuple) and target[0] == "sym":
             return target if L._defs(target[1])[target[2]][0] == "class" else None
