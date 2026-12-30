@@ -6,7 +6,7 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased).**
+- **Rust reader (2026-12-29, #7). RELEASED in 0.2.0.**
   A fourth code language, covered by every map Go is covered by. `EXTRACTOR_VERSION` 29.
   - Reading: `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range; `is_test` by Cargo's layout:
     `tests/` and `benches/` above `src` only), `rust_cargo.py` (package, `[lib]`, `[[bin]]`, layout roots,
@@ -67,7 +67,7 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## Recently Completed
 
-- **The surface map follows calls out of the repo, in every language (2026-12-29, `fix/guard-limits-and-package-reach`, unreleased).**
+- **The surface map follows calls out of the repo, in every language (2026-12-29, #6). RELEASED in 0.2.0.**
   - **Contract** (`beyond/`): a `Reader` per language (`package`, `declares`, `identity`, `same`, `holds`,
     `locate`, `shown`; optional `direct`, `group`, `also_declared`; `Declaring` answers the first two through
     `dep_scan`). Linkers hand calls out through `Collector.leave(rel, rec, spec, name)` into `Symbols.outs`

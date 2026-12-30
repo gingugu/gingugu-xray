@@ -43,5 +43,6 @@ Package `gingugu_xray` (`src/gingugu_xray/`, 255 modules, each under 300 lines).
 
 ## Release State
 
-- Current version: **0.1.0** (PyPI, 2026-12-27). First release as its own package: X-ray moved out of gingugu with its history (gingugu 0.70.0 is the first gingugu that depends on it).
+- Current version: **0.2.0** (PyPI, 2026-12-29). X-ray reads Rust; `surface` follows calls out of the repo into installed dependencies and sibling checkouts in every language; Terraform joins the surface map; git calls run no command a checkout's config names.
+- 0.1.0 (2026-12-27): First release as its own package: X-ray moved out of gingugu with its history (gingugu 0.70.0 is the first gingugu that depends on it).
 - Released by pushing a `v*` tag: `.github/workflows/release.yml` tests, checks the tag against the package version, builds and publishes through PyPI trusted publishing, then cuts the GitHub release from `CHANGELOG.md`.
