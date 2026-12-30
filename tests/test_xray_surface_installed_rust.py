@@ -8,7 +8,6 @@ the repo's ``Cargo.lock`` records, and runs nothing.
 
 from __future__ import annotations
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -65,7 +64,9 @@ def _app(home: Path, *locked: tuple[str, str], dep: str = 'helper-lib = "1"', **
     files = {"src/main.rs": MAIN, "Cargo.toml": _cargo("app", dep), **more}
     if locked:
         files["Cargo.lock"] = _lock(("app", "0.1.0"), *locked)
-    return _repo(home / "checkouts" / "app", files)
+    taken = len(list((home / "checkouts").glob("app*"))) if (home / "checkouts").is_dir() else 0
+    # a second app of one test gets a folder of its own: nothing is deleted between cases
+    return _repo(home / "checkouts" / ("app" if not taken else f"app{taken + 1}"), files)
 
 
 def _crate(home: Path, name: str, version: str, said: str | None = None) -> Path:
@@ -140,7 +141,6 @@ def test_once_a_vendor_directory_is_in_use_the_registry_is_not_read(home: Path):
     for n, files in enumerate((old, bare, {".cargo/config.toml": USED})):
         app = _app(home, ("helper-lib", "1.4.2"), **files)
         assert surface_tool.answer(str(app))["beyond"]["followed"] == {}, n
-        shutil.rmtree(app)
 
 
 def test_a_vendored_crate_is_found_by_its_manifest_not_its_folder_name(home: Path):
@@ -163,7 +163,6 @@ def test_only_the_source_cargo_takes_crates_io_from_is_the_vendor_directory(home
         '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nlocal-registry = "reg"\n'
     )
     for config in (other, USED + "#" * 300_000):
-        shutil.rmtree(home / "checkouts" / "app")
         app = _app(home, ("helper-lib", "1.4.2"), **{**VENDORED, ".cargo/config.toml": config})
         assert surface_tool.answer(str(app))["beyond"]["followed"] == {}
 
