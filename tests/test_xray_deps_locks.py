@@ -186,7 +186,8 @@ def _by(locks, eco):
 
 
 def test_lockfile_patterns():
-    assert set(dep_locks.LOCKFILES) == {"uv.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum"}
+    want = {"uv.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum", "Cargo.lock"}
+    assert set(dep_locks.LOCKFILES) == want
 
 
 def test_uv_lock_versions_and_edges_without_the_editable_root():

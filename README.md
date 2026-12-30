@@ -35,7 +35,7 @@ says so where it is a lower bound.
 - **History**: hotspots, and files that change together without importing each other
 - **Blind spots**: imported source that no test reaches
 - **Unused**: definitions nothing calls, labelled dead, tests only, or possibly external
-- **Surface**: entry points (routes, handlers, commands, the Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside the dependencies your repo has installed or checked out beside it (Python, Go, TypeScript and JavaScript, Terraform modules)
+- **Surface**: entry points (routes, handlers, commands, the Lambdas and modules Terraform deploys) and the sinks they may reach, including sinks inside the dependencies your repo has installed or checked out beside it (Python, Go, Rust, TypeScript and JavaScript, Terraform modules)
 - **Routes**: HTTP routes and the clients that call them
 - **Tables**: database tables and the code that reads, writes, defines or drops them
 - **Env**: environment variables, where each is read and where it is set
@@ -74,7 +74,7 @@ graph LR
 
 | Component | Description |
 |-----------|-------------|
-| 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript and Go through tree-sitter; Terraform through a small scanner of its own |
+| 🔄 Language readers | Python through the standard `ast` module; TypeScript, JavaScript, Go and Rust through tree-sitter; Terraform through a small scanner of its own |
 | 🌐 Import and call graph | Files, imports, definitions and calls, ranked by how much leans on each file |
 | 📊 Maps and tools | One map per question: routes, tables, env vars, dependencies, docs, surface, links, variants, drift |
 | 💾 State directory | Parse cache and graph caches, kept outside your repo, with the prediction ledger beside them |
@@ -132,7 +132,7 @@ graph LR
 │       ├── *_map.py      # Route, table, env, dependency and docs maps
 │       ├── *_tool.py     # One answer per command
 │       ├── *_hook.py     # Editor hook notes
-│       ├── lang/         # Python, TypeScript, Go and Terraform readers
+│       ├── lang/         # Python, TypeScript, Go, Rust and Terraform readers
 │       ├── variants*.py  # Near-copies of a repo and their drift
 │       └── links/        # Cross-checkout links
 ├── tests/                # Tests that need no gingugu
@@ -189,7 +189,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 
 - Read-only on your checkout: X-ray never writes into the repo it reads
 - Its git calls do not run the filters, hooks, fetch helpers or diff drivers a checkout's own `.git/config` names; filters from your own git config (git LFS) still run. A filter set only in the checkout's config is skipped, so such a file can show as modified. A checkout whose config points its working tree at another directory is refused
-- `surface` also reads your repo's installed dependencies (its own virtualenv, `node_modules`, `vendor/` or Go's module cache, `.terraform/modules`) as source files: nothing in them is imported or run, inside a package no symbolic link is followed (a linked package folder, such as `npm link`, is read only when it is a checkout beside your repo), and no tool of your repo (`pip`, `npm`, `go`, `terraform`) is run to find them
+- `surface` also reads your repo's installed dependencies (its own virtualenv, `node_modules`, `vendor/` or Go's module cache, Cargo's registry or a vendored crate, `.terraform/modules`) as source files: nothing in them is imported or run, inside a package no symbolic link is followed (a linked package folder, such as `npm link`, is read only when it is a checkout beside your repo), and no tool of your repo (`pip`, `npm`, `go`, `cargo`, `terraform`) is run to find them
 - For a dependency that is not installed, `surface` reads a sibling checkout that is that project, as untrusted as any other checkout. The answer names what was read (package, file, line): `MEMORY_XRAY_BEYOND=names` keeps every other package's name and path out of it, and `=off` reads none of it
 - A Terraform module source is never stored or shown with credentials
 - No network calls of its own and no accounts. With gingugu pointed at a remote brain, snapshots and scar lookups (a namespace and a file's basename) go to that brain
@@ -202,7 +202,7 @@ Every switch is on by default; `0`, `off` or `false` turns it off.
 
 The package has no infrastructure to deploy. Its parts:
 
-- **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Terraform)
+- **`lang/`**: one reader per language (Python, TypeScript and JavaScript, Go, Rust, Terraform)
 - **`links/`** and **`variants`**: what sibling checkouts depend on, and how near-copies diverge
 - **Maps**: routes, tables, env vars, dependencies and docs, each with a hook and a tool
 - **Surface and symbols**: entry points, call resolution and reach

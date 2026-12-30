@@ -6,12 +6,64 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`).** The
-  Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
-  understands the code, and says the tool, command and hooks are implemented here and wired in by
-  gingugu. Matches gingugu #266. Wording only.
-- **Lint skips the hook kit (2026-12-28, `docs/rebrand-positioning`).** `ruff` and `black` exclude
-  `.claude/`, as gingugu does: those files are written by `gingugu harness`, not part of the package.
+- **Rust reader (2026-12-29, `feature/rust-reader`, unreleased).**
+  A fourth code language, covered by every map Go is covered by. `EXTRACTOR_VERSION` 29.
+  - Reading: `lang/rust.py` (adapter; `tree-sitter-rust` 0.24.x pinned by range; `is_test` by Cargo's layout:
+    `tests/` and `benches/` above `src` only), `rust_cargo.py` (package, `[lib]`, `[[bin]]`, layout roots,
+    declared deps), `rust_modules.py` (each file's crate and module path; `resolve`), `rust_walk.py` (`mod`,
+    inline modules, flattened `use` with its visibility, `extern crate`).
+  - Call graph: `rust_symbols_walk.py` + `rust_symbols.py` (defs as `Type.method` / `inner.Type.method`; path
+    calls, `use` binds, globs, re-exports 4 deep, `self`, typed receivers, impl blocks anywhere in the crate,
+    trait dispatch into `Symbols.virtual`), `rust_macro_walk.py` (calls inside a macro's arguments, read from the
+    token tree: `name(`, `a::b::name(`, `value.name(`; a `macro_rules!` body is no code), `rust_shapes_walk.py` +
+    `rust_symbols_recv.py` (a method on a field or on a call's result, typed from struct field declarations and
+    declared results; a `T: Trait` parameter reaches every implementer). A variant or tuple-struct constructor
+    is not a call; a primitive type's function is the standard library.
+  - Surface: `rust_surface_walk.py` (entries: `main`, verb attribute macros, axum/actix `.route`; `sql.built`),
+    `rust_mount_walk.py` (axum `.nest`/`.merge`, actix `web::scope` and `.service`: prefixes within an
+    expression and across functions and files through mount records), `surface_orm_rs.py` (sqlx, diesel,
+    rusqlite, tokio-postgres as `db` sinks with a mode; `sqlx::query!` is the call `sqlx.query`).
+  - Other maps: `dep_cargo.py` + `dep_scan`/`dep_imports`/`dep_map`/`dep_locks`/`dep_reach` (ecosystem `rust`),
+    `env_scan`, `table_scan`, `unused_conventions`, `unused_tool`, test-name rules, `links` provides and
+    mentions (`rs:` keys), `ledger_runs` (`cargo test`, `cargo nextest run`).
+  - Beyond the crate: the linker hands every call that leaves the crate (a path headed by a crate name, never
+    the prelude or the standard library) to `Collector.leave` as crate-and-module path plus item
+    (`rust_symbols_out.handoff`): `go`, `Client.send`, `make.return.send`, `Holder.inner.send`,
+    `make.return.engine.run`; one too long to name goes as `?` and is counted. It writes `Symbols.aliases`:
+    what a `pub use` shows (a `pub use m::*` each definition of `m`; a private or `pub(crate)` `use` nothing),
+    a method whose impl is in another file or comes from a trait, a field's type, what a function returns,
+    the file each module lives in (`a.b.mod`), and what it only passes on from another crate
+    (`extern.other.f`, for `pub use other::f` and `pub extern crate other as o`). `beyond/rust.py`: identity is
+    the package name of the root `Cargo.toml` and of each workspace member (`-` as `_`; a name two members
+    share is nobody's), a renamed dependency is matched under its real name, `locate` reads the module files
+    and definitions from the aliases, `redirect` names what a facade passes on and `beyond/redirect.py`
+    follows on from that checkout by what it declares. `beyond/installed_rust.py` reads a crate where Cargo put
+    it: the checkout a `path` dependency points at (a known sibling only), else, at the one version `Cargo.lock`
+    records with a registry `source` (no lock, two versions, a `git` or `path` dependency: not followed), the
+    directory `.cargo/config` (then `config.toml`) replaces `crates-io` with (the folder whose manifest is that
+    crate at that version with its library; once one is in use the registry is never read), else
+    `$CARGO_HOME/registry/src/<index>/<name>-<version>` (an absolute `CARGO_HOME` only).
+  - Trust (`test_xray_rust_trust.py`): `rust_modules.resolve` takes a crate name for another crate of the
+    repo only through `Tree.deps` (the package's own lib, a `path` dependency, the `[workspace.dependencies]`
+    of the nearest workspace root by `path`; by the key under `package =`, else by the library's name; never a
+    name in `STD` or one the package also takes from elsewhere); `rust_modules._standing` keeps the
+    packages Cargo would build (a manifest inside another package's folder only when a standing package or
+    workspace names it: a `path` dependency, or a `members` pattern matched a folder at a time, minus
+    `exclude`); a root file belongs to the nearest of them above it and to no other,
+    and a file no manifest names takes the nearest one's dependencies; `r#name` is `name`; manifests (2,000),
+    dependency keys, module depth (64), impl rows and macro paths are bounded; the crate-root fallback for a bare path is the 2015 edition's only; a leading `::`
+    is carried as `rust_walk.ABSOLUTE`; `redirect.follow` passes a name through at most `MAX_CHAIN` facades; `rust_symbols._Linker._glob` answers each (file, module, name, hop) once, within 2,000,000 lookups a
+    link, and keeps 64 globs a file; `rust_walk` caps `use`-list depth; manifests nested past the parser's limit are malformed,
+    not a crash; `_Checkout.reach` marks a redirect in progress so two facades end; a rename recorded by
+    one checkout (`rust.real`) adds a name to look for and replaces none; workspace members and `[lib] path`
+    reached through a link or a backslash are not read.
+  - Measured (resolved / external / unresolved calls): ripgrep 4,384 / 2,313 / 2,606 before the macro and
+    receiver work, 7,351 / 4,069 / 4,777 after; axum 1,710 / 2,654 / 3,507 before, 2,734 / 4,240 / 5,960 after
+    (more calls are seen at all: every count rises). No linker failure. Every command and the read, edit and
+    bash hooks ran on both.
+  - Tests: `test_xray_lang_rust.py`, `test_xray_symbols_rust.py`, `_macros.py`, `_values.py`,
+    `test_xray_surface_rust.py`, `_mounts.py`, `test_xray_surface_beyond_rust.py`, `_values.py`, `_reach.py`,
+    `test_xray_deps_rust.py`, `test_xray_rust_maps.py`, `test_xray_surface_installed_rust.py`, `test_xray_rust_trust.py`.
 
 ## Recently Completed
 
@@ -24,7 +76,8 @@ Recently Completed. Note anything blocked, and on what. -->
     itself (re-exports, inherited members, `<fn>.return`, the class a field or variable holds).
   - **Who is read** (`beyond/installed.py`, then `beyond/siblings.py`): the copy the repo has installed first
     (`installed_py.py` dist-info in the root virtualenv, `installed_node.py` `node_modules`, `installed_go.py`
-    `replace` / `vendor/modules.txt` / module cache, `installed_tf.py` `.terraform/modules/modules.json`), read as
+    `replace` / `vendor/modules.txt` / module cache, `installed_rust.py` path dependency / untracked `vendor/<crate>` /
+    Cargo registry at the locked version, `installed_tf.py` `.terraform/modules/modules.json`), read as
     a plain directory (`plain_tree.py`: no link followed, 4,000 files / 64 MB / 4,000 folders or the tree is
     refused whole, cached under a fingerprint of name, version and each file's path, size and mtime); an
     editable, linked or replaced install is the checkout it points at. Otherwise the sibling rule: the caller
@@ -39,7 +92,8 @@ Recently Completed. Note anything blocked, and on what. -->
     fails is a package not followed. `not_followed` and `unresolved` are counted at every level.
   - **Languages**: Python (`beyond/python.py`, `symbols_out.py`, `symbols_alias.py`, `symbols_call.py`), Go
     (`beyond/go.py`, `go_mod.py`, `lang/go_symbols_out.py`, `go_symbols_shown.py`, `go_imports.py`), TS/JS
-    (`beyond/typescript.py`, `lang/ts_out.py`, `ts_leave.py`), Terraform (`beyond/terraform.py`,
+    (`beyond/typescript.py`, `lang/ts_out.py`, `ts_leave.py`), Rust (`beyond/rust.py`, `redirect.py`,
+    `lang/rust_symbols_out.py`), Terraform (`beyond/terraform.py`,
     `lang/terraform_surface.py`).
   - **Terraform in the surface map**: a Lambda block is a `lambda` entry starting at its Python or Node
     handler, a module block an `iac` entry reaching what its directory deploys; the Terraform parse keeps line
@@ -48,13 +102,19 @@ Recently Completed. Note anything blocked, and on what. -->
     parameter but `ref` (`terraform_surface.clean`); `names` mode prints no other package's name, version or
     path (`Beyond.far`, `ELSEWHERE`); an inline entry keeps its callback's last line (`Entry.end`) so sinks
     found for its scope later belong to it; module edges, outs and unresolved rows are bounded.
-  - `MEMORY_XRAY_BEYOND`: `0`/`off`/`false` off, `names` follows and hides. `EXTRACTOR_VERSION` 27.
+  - `MEMORY_XRAY_BEYOND`: `0`/`off`/`false` off, `names` follows and hides. `EXTRACTOR_VERSION` 28 (29 with Rust).
   - **Measured on gingugu**: 33 installed packages followed, 41 s with nothing cached and under 1 s after;
     `code_xray` reaches 62 sinks through `gingugu_xray`.
   - **Tests**: `test_xray_surface_beyond.py` (22), `_py_shapes.py`, `_go.py` (15), `_go_shapes.py`, `_ts.py`
     (18), `_ts_shapes.py`, `_ts_packages.py`, `_tf.py` (12), `_hardening.py` (4), `test_xray_surface_tf.py` (6),
     `test_xray_surface_installed.py` (31), `test_xray_plain_tree.py` (10).
-- **A redirected working tree is refused (2026-12-29, same branch).** `safe_git.env` raises when the checkout's
+- **README names gingugu by its new positioning (2026-12-28, `docs/rebrand-positioning`).** The
+  Overview calls gingugu "the brain your coding agents share", adds that X-ray is the part that
+  understands the code, and says the tool, command and hooks are implemented here and wired in by
+  gingugu. Matches gingugu #266. Wording only.
+- **Lint skips the hook kit (2026-12-28, `docs/rebrand-positioning`).** `ruff` and `black` exclude
+  `.claude/`, as gingugu does: those files are written by `gingugu harness`, not part of the package.
+- **A redirected working tree is refused (2026-12-29, `fix/guard-limits-and-package-reach`).** `safe_git.env` raises when the checkout's
   own config sets `core.worktree` and the working tree git then names is not the folder holding the `.git`
   above the call, or there is no `.git` above it and `GIT_DIR` is not set (a bare-layout folder); a submodule's
   own setting passes. The check runs with every override already in force.
@@ -84,7 +144,9 @@ Recently Completed. Note anything blocked, and on what. -->
 - Terraform surface: a Lambda whose code location or `handler` is not written out in the file gets no entry and is not counted.
 - Terraform: one-line `module` blocks are not parsed; `?ref=` is not compared with the sibling's working tree; Terragrunt `.hcl` and `.tf.json` are outside the adapter; no infrastructure sinks (IAM, public buckets) exist.
 - Installed copies, not covered: a pnpm or yarn-PnP layout (packages are links or archives); a Python distribution without `top_level.txt` or `RECORD`, a `.pth`/namespace-only editable install with no `direct_url.json`, a virtualenv outside the repo root; a compiled extension (`.so`, `.node`, cgo) has no source to read; a Go `go.work`, and a module whose version is in neither the repo's nor the caller's `go.mod`; a Terraform module called from inside another fetched module (nested `modules.json` keys); CommonJS packages whose entry is a conditional `require` (React) resolve few names.
-- Rust: reader in progress on `feature/rust-reader`, stacked on this branch, with its own `beyond` reader.
+- Rust, not read: warp filters; clap commands (a derived `Subcommand` variant has no handler to start from: dispatch is a `match`); `App::configure(f)` and a router passed as an argument (no prefix carried); impl-level type parameters (`impl<T: Trait> S<T>`); a macro's turbofish calls, calls on a call's result or on a field inside a macro's arguments, and whatever a macro generates (`axum`'s `get` is made by `top_level_handler_fn!`, so it has no definition); a value typed by inference alone; diesel and sea-orm query builders on the repo's own schema types; an inline `#[cfg(test)] mod` counts as part of its source file.
+- Rust, trust (each only makes a call show as not followed or unresolved, never as followed into other code): a nested `Cargo.lock` or manifest naming a crate can stop that crate being followed; a file full of glob imports can use up the link's glob budget; a leading `::` inside a braced `use ::{…}` list is not carried; `.cargo/config` above the repo, `$CARGO_HOME/config.toml` and `CARGO_SOURCE_*` are not read; `path` dependency chains deeper than 8 are not linked.
+- Rust, across crates: two calls on one line that reach the same sink keep one note; a `Type::new` is taken to return `Type`.
 - Follow a spawned process into the repo that provides the command: `subprocess.run(["some-tool", ...])` is an exec sink today and stops there. Wanted (Mr. Boomtastic, 2026-12-29): resolve the command to the sibling checkout that declares it (`[project.scripts]`) and carry on into its entry point, as `surface_beyond` does for packages.
 
 - The parse cache header is keyed on the host's version (`host.version()`); it should key on this package's own version.

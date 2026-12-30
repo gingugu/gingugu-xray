@@ -26,7 +26,8 @@ def _is_test(path: str) -> bool:
         path.startswith(("tests/", "test/"))
         or "/tests/" in path
         or base.startswith("test_")
-        or base.endswith(("_test.go", "_test.py"))
+        or base.endswith(("_test.go", "_test.py", "_test.rs", "_tests.rs"))
+        or base == "tests.rs"
         or ".test." in base
         or ".spec." in base
     )

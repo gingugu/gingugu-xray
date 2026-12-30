@@ -17,6 +17,8 @@ file that imports ``typeorm``, found by shape and not by type.
 
 from __future__ import annotations
 
+from .surface_orm_rs import RS
+
 PATTERN = "?"
 SECRET_MODES = {
     "secrets.token_urlsafe": "mint",
@@ -265,7 +267,7 @@ def mode(name: str) -> str:
     if name in PATH_READS:
         return "read"
     name = name.removesuffix(PATTERN)
-    return PY.get(name) or TS.get(name) or GO.get(name) or ""
+    return PY.get(name) or TS.get(name) or GO.get(name) or RS.get(name) or ""
 
 
 def by_pattern(name: str) -> bool:

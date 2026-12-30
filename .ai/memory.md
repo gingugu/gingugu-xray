@@ -6,17 +6,17 @@ and current; update it whenever any of those change. -->
 
 ## Module Map
 
-Package `gingugu_xray` (`src/gingugu_xray/`, 237 modules, each under 300 lines). Tests in `tests/` (168 test modules, about 2,230 tests) need no gingugu.
+Package `gingugu_xray` (`src/gingugu_xray/`, 255 modules, each under 300 lines). Tests in `tests/` (182 test modules, about 2,590 tests) need no gingugu.
 
 | Area | Modules | What it holds |
 |---|---|---|
 | The door | `host.py`, `util.py` | `host.py` is the only module that imports gingugu: state dir, version, project namespace, scar hits, namespace grants. `util.py` holds `utcnow_iso` and `safe_session`, byte-identical to gingugu's |
 | Command | `cli.py` | The `gingugu-xray` command (`run`) and `gingugu xray` (`main`): `brief`, `history`, `blindspots`, `docs`, `env`, `tables`, `deps`, `routes`, `surface`, `unused`, `links`, `variants`, `drift`, `score` |
 | Reading a checkout | `scan.py`, `safe_git.py`, `extract.py`, `model.py`, `resolve.py`, `resolve_walk.py`, `parse_cache.py`, `local.py` | Read sources and manifests from disk (untrusted), build the import graph, cache parses by content. `safe_git` builds the environment and options every git call runs with, so the filters, hooks, fetch helpers and diff drivers a checkout's own config names are not run. `extract.EXTRACTOR_VERSION` invalidates older graphs |
-| Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `terraform*.py` (own scanner) |
+| Languages | `lang/` | One adapter per family: `python.py` (`ast`), `typescript.py` and `ts_*` (tree-sitter), `golang.py` and `go_*` (tree-sitter), `rust.py` and `rust_*` (tree-sitter; `rust_cargo.py` reads `Cargo.toml`, `rust_modules.py` places each file in its crate's module tree), `terraform*.py` (own scanner) |
 | Graph math | `rank.py`, `hotspots.py`, `history.py` | Directed rank, blast, churn, co-change, blind spots |
 | Symbols | `symbols*.py` | Definitions, calls and call resolution (the symbol graph), value use, dispatch |
-| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them. `surface_beyond.py` follows a call out of the repo into the dependency (the copy the repo has installed, else the one sibling checkout that is that project), up to 3 deep, and counts what it could not follow at every level; `beyond/` holds one reader per language (Python, Go, TS/JS, Terraform), the installed-copy finders (`installed*.py`: virtualenv, `node_modules`, Go cache and `vendor/`, `.terraform/modules`), which come first, and the sibling rule (`siblings.py`); `plain_tree.py` builds the graph of a directory that is no checkout; linkers hand calls over through `Collector.leave` (`Symbols.outs`) and write `Symbols.aliases` |
+| Surface | `surface*.py`, `route_*.py`, `sqlconst_walk.py` | Entry points, sinks, routes and the paths between them. `surface_beyond.py` follows a call out of the repo into the dependency (the copy the repo has installed, else the one sibling checkout that is that project), up to 3 deep, and counts what it could not follow at every level; `beyond/` holds one reader per language (Python, Go, Rust, TS/JS, Terraform), the installed-copy finders (`installed*.py`: virtualenv, `node_modules`, Go cache and `vendor/`, Cargo's registry and its vendor directory, `.terraform/modules`), which come first, and the sibling rule (`siblings.py`); `plain_tree.py` builds the graph of a directory that is no checkout; linkers hand calls over through `Collector.leave` (`Symbols.outs`) and write `Symbols.aliases` |
 | Fact maps | `env_*.py`, `table_*.py`, `dep_*.py`, `docs_*.py`, `file_facts.py` | Env vars, DB tables, third-party packages, doc citations |
 | Cross-repo | `links/`, `variants*.py`, `repo_id.py` | What sibling checkouts depend on, near-copies and their drift |
 | Change over time | `drift*.py`, `brief.py` | Structure across a revision range, the brief for a change |

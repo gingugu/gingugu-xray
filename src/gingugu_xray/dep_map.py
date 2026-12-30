@@ -17,14 +17,14 @@ import os
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
-from . import dep_imports, dep_manifests, dep_scan, docs_map, file_facts, scan
+from . import dep_cargo, dep_imports, dep_manifests, dep_scan, docs_map, file_facts, scan
 
 MAX_FILE_BYTES = (
     1_000_000  # a source past this is skipped; the shared reader scans its first 256 KB
 )
 MAX_NAMES = 5000  # per file, packages
 MAX_NAME = 300
-SCAN_VERSION = 2  # 2: names checked on scan, the self marker no longer the path
+SCAN_VERSION = 3  # 3: Rust files are scanned. 2: names checked on scan, self marker not the path
 SELF = "file"  # the 'self' key's one fact: the file's own entry, whatever its name
 
 
@@ -110,11 +110,37 @@ def go_modules(manifests: dict[str, bytes]) -> list[str]:
     return out
 
 
+def rust_local(files, manifests: dict[str, bytes]) -> dict[str, set[str]]:
+    """Per package folder (a ``Cargo.toml``'s; "" also stands for no manifest): the
+    names a Rust path there can start with that are not dependencies - the modules
+    under it (a ``.rs`` file's stem, a folder holding a ``mod.rs``) and its own crate."""
+    out: dict[str, set[str]] = {"": set()}
+    for rel, data in manifests.items():
+        if rel.rsplit("/", 1)[-1] == "Cargo.toml":
+            names = dep_cargo.package_names(data.decode("utf-8", errors="replace"))
+            out[rel.rpartition("/")[0]] = {n.replace("-", "_").lower() for n in names}
+    for rel in files:
+        if rel.endswith(".rs"):
+            parts = PurePosixPath(rel).parts
+            stem = parts[-2] if parts[-1] == "mod.rs" and len(parts) > 1 else parts[-1][:-3]
+            out[rust_package(rel, out)].add(stem.lower())
+    return out
+
+
+def rust_package(rel: str, packages: dict[str, set[str]]) -> str:
+    """The package folder that owns ``rel``: the nearest one above it."""
+    folder = rel.rpartition("/")[0]
+    while folder and folder not in packages:
+        folder = folder.rpartition("/")[0]
+    return folder
+
+
 def third_party(
     m: ImportMap, manifests: dict[str, bytes], only: str | None = None
 ) -> dict[str, list[tuple]]:
     """file -> [(lang, package)], third-party only, each once, in order of mention."""
     py, mods = py_names(m.files), go_modules(manifests)
+    rs = rust_local(m.files, manifests)
     per_file: dict[str, list[tuple[int, str]]] = {}
     for pkg, locs in m.raw.items():
         for rel, order in locs:
@@ -130,6 +156,8 @@ def third_party(
                 continue
             if lang == "go" and any(pkg == x or pkg.startswith(x + "/") for x in mods):
                 continue  # the repo's own module
+            if lang == "rust" and pkg.replace("-", "_").lower() in rs[rust_package(rel, rs)]:
+                continue  # a module of this package, or the package's own crate
             found.append((lang, pkg))
         if found:
             out[rel] = found

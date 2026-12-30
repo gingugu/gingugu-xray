@@ -2,7 +2,7 @@
 
 Pure and checkout-free, like ``dep_scan``. ``locked`` reads lockfile bytes keyed by
 repo-relative path (``uv.lock``, ``package-lock.json``, ``pnpm-lock.yaml``,
-``go.sum``, at any depth) and returns one ``Locked`` per resolved package, the
+``go.sum``, ``Cargo.lock``, at any depth) and returns one ``Locked`` per resolved package, the
 project's own root and workspace entries left out. ``versions`` and ``closure``
 answer per package name, Python names compared PEP 503-normalised. ``go.sum``
 holds versions but no graph, so a Go package's ``deps`` is always empty. A
@@ -21,19 +21,23 @@ from collections import deque
 from collections.abc import Iterable
 from typing import NamedTuple
 
+from . import dep_cargo
+
 
 class Locked(NamedTuple):
-    eco: str  # "python" | "npm" | "go"
+    eco: str  # "python" | "npm" | "go" | "rust"
     name: str  # as the lockfile spells it
     version: str  # resolved version, peer suffixes like "(react@18.2.0)" stripped
     path: str  # repo-relative lockfile path
     deps: tuple[str, ...] = ()  # names this package depends on, lockfile spelling
 
 
-LOCKFILES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum")
+LOCKFILES = ("uv.lock", "package-lock.json", "pnpm-lock.yaml", "go.sum", "Cargo.lock")
 
 
 def _norm(eco: str, name: str) -> str:
+    if eco == "rust":  # Cargo treats - and _ as one letter
+        return name.replace("_", "-").lower()
     return re.sub(r"[-_.]+", "-", name).lower() if eco == "python" else name
 
 
@@ -121,6 +125,9 @@ _READERS = {
     "package-lock.json": _npm,
     "pnpm-lock.yaml": _pnpm,
     "go.sum": _go,
+    "Cargo.lock": lambda text, path: [
+        Locked("rust", n, v, path, deps) for n, v, deps in dep_cargo.cargo_lock(text, path)
+    ],
 }
 
 

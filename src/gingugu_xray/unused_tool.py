@@ -152,6 +152,8 @@ def _public(row: dict, text: list[str]) -> bool:
         return name[:1].isupper()
     line = row["line"]
     src = text[line - 1] if 0 < line <= len(text) else ""
+    if row["path"].endswith(".rs"):  # `pub fn`, `pub(crate) async fn`
+        return re.match(r"\s*pub\b", src) is not None
     return not (row["path"].endswith(_TS_EXT) and re.match(r"\s*(\w+\s+)*private\s", src))
 
 

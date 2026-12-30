@@ -93,6 +93,8 @@ def kind(rel: str) -> str | None:
         return "js"
     if ext == ".go":
         return "go"
+    if ext == ".rs":
+        return "rs"
     return None
 
 
@@ -191,7 +193,7 @@ def scan_text(rel: str, text: str) -> tuple[Pairs, Pairs, Pairs]:
     kw = _ANY_CASE if which == "sql" else _UPPER
     if which == "py":
         text = _blank_py(text)
-    elif which in ("js", "go"):
+    elif which in ("js", "go", "rs"):
         text = _blank_c(text)
     for number, line in enumerate(text.splitlines(), 1):
         d, x, u = _line(line, kw)

@@ -25,7 +25,7 @@ import os
 from pathlib import Path
 
 from . import beyond, surface, surface_flow
-from .beyond import installed
+from .beyond import installed, redirect
 from .beyond import siblings as sib
 from .beyond.installed import Copy, Installed
 from .beyond.report import ELSEWHERE, Beyond, text  # noqa: F401 - the map's public names
@@ -258,8 +258,9 @@ class _Checkout:
             nodes = reader.locate(self.root, self.sym, package, spec, name)
             if nodes is None:  # not a call after all (a Go type conversion): nothing to count
                 self._reach[key] = ([], [])
-            elif not nodes:
-                self._reach[key] = None
+            elif not nodes:  # no definition here: perhaps one this checkout passes on
+                self._reach[key] = None  # until answered: two facades may name each other
+                self._reach[key] = redirect.follow(self, reader, package, spec, name)
             else:
                 start = Entry(nodes[0][0], "", "", 0, nodes[0][1], tuple(nodes))
                 sinks = self._distinct(surface.reach(start, self.graph, self.at, self.useful))

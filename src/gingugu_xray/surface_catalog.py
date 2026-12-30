@@ -10,7 +10,9 @@ stored: a sink or an entry label reaches the agent's context, so the cache may
 hold only names written here (or, for a label, identifiers). A name missing
 from a catalogue is a sink the map does not see - the caveat says so.
 
-The language key is the adapter's: "python", "typescript" (TS and JS), "go".
+The language key is the adapter's: "python", "typescript" (TS and JS), "go", "rust".
+A Rust name is the path with dots: ``std::process::Command::new`` is
+``std.process.Command.new``.
 """
 
 from __future__ import annotations
@@ -84,12 +86,37 @@ _GO: dict[str, str] = {
     **_names("net", "net", "Dial DialTimeout"),
 }
 
+_FS_RS = "write remove_file remove_dir remove_dir_all rename copy set_permissions"
+_RS: dict[str, str] = {
+    **_names("exec", "std.process.Command", "new"),
+    **_names("exec", "tokio.process.Command", "new"),
+    **_names("exec", "libc", "system execv execve execvp"),
+    **_names("exec", "nix.unistd", "execv execve execvp"),
+    **_names("eval", "libloading.Library", "new"),
+    **_names("deserialize", "bincode", "deserialize deserialize_from"),
+    **_names("deserialize", "serde_pickle", "from_slice from_reader"),
+    **_names("fs", "std.fs", _FS_RS),
+    **_names("fs", "std.fs.File", "create"),
+    **_names("fs", "std.fs.OpenOptions", "new"),
+    **_names("fs", "tokio.fs", _FS_RS),
+    **_names("fs", "tokio.fs.File", "create"),
+    **_names("fs", "tokio.fs.OpenOptions", "new"),
+    **_names("net", "reqwest", "get"),
+    **_names("net", "reqwest.Client", "new builder"),
+    **_names("net", "reqwest.blocking", "get"),
+    **_names("net", "reqwest.blocking.Client", "new builder"),
+    **_names("net", "ureq", "get post put patch delete request"),
+    **_names("net", "std.net.TcpStream", "connect connect_timeout"),
+    **_names("net", "tokio.net.TcpStream", "connect"),
+}
+
 _PY.update(dict.fromkeys(orm.PY, "db"))
 _TS.update(dict.fromkeys(orm.TS, "db"))
 _GO.update(dict.fromkeys(orm.GO, "db"))
 _GO.update(dict.fromkeys(orm.GO_NET, "net"))
-SINKS: dict[str, dict[str, str]] = {"python": _PY, "typescript": _TS, "go": _GO}
-_ALL: dict[str, str] = {SQL_BUILT: "sql", **_PY, **_TS, **_GO}
+_RS.update(dict.fromkeys(orm.RS, "db"))
+SINKS: dict[str, dict[str, str]] = {"python": _PY, "typescript": _TS, "go": _GO, "rust": _RS}
+_ALL: dict[str, str] = {SQL_BUILT: "sql", **_PY, **_TS, **_GO, **_RS}
 
 
 def sink(lang: str, dotted: str) -> str | None:
@@ -160,6 +187,7 @@ _GO_LAST = frozenset(
     "HandleFunc Handle Method MethodFunc GET POST PUT PATCH DELETE Get Post Put Patch Delete "
     "Any Combo Methods".split()
 )
+_RS_VERBS = frozenset("get post put patch delete head options".split())
 # Method names that run a query: a built string handed to one is flagged.
 SQL_METHODS: dict[str, frozenset[str]] = {
     "python": frozenset({"execute", "executemany", "executescript", "raw", "text"}),
@@ -169,6 +197,10 @@ SQL_METHODS: dict[str, frozenset[str]] = {
     "go": frozenset(
         "Query QueryRow Exec Prepare QueryContext QueryRowContext ExecContext "
         "PrepareContext Raw".split()
+    ),
+    "rust": frozenset(
+        "query query_as query_scalar query_one query_opt query_row execute prepare "
+        "sql_query batch_execute".split()
     ),
 }
 
@@ -202,7 +234,9 @@ def entry_kind(lang: str, label: str) -> str | None:
     registrars (``add_url_rule``, ``path``, ``set_defaults``) take a handler.
     TS/JS: an HTTP verb on a receiver named like a server (``app``, ``router``),
     an MCP ``server.tool``/``registerTool``, a NestJS ``@Get``.
-    Go: ``HandleFunc``/``Handle`` and the router verbs on any receiver; ``main``."""
+    Go: ``HandleFunc``/``Handle`` and the router verbs on any receiver; ``main``.
+    Rust: ``main``; a verb attribute macro (``#[get("/p")]``: the bare verb); a verb
+    handed to ``.route`` (the walk's own label ``route.get``)."""
     if not is_label(label):
         return None
     parts = label.split(".")
@@ -225,4 +259,9 @@ def entry_kind(lang: str, label: str) -> str | None:
         if label == "main":
             return "main"
         return "http" if recv and last in _GO_LAST else None
+    if lang == "rust":
+        if label == "main":
+            return "main"
+        verb = last in _RS_VERBS
+        return "http" if verb and (len(parts) == 1 or parts == ["route", last]) else None
     return None

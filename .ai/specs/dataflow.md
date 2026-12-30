@@ -6,8 +6,8 @@ where it is stored and read back. Update when that path changes. -->
 ## Inputs
 
 - A git checkout on the caller's disk: tracked files, the working tree, and `git log`. A past commit is read straight from git objects; nothing is checked out.
-- Manifests and lockfiles (`pyproject.toml`, `package.json`, `tsconfig.json`, `go.mod`, `uv.lock`, `go.sum` and the like).
-- The analysed repo's installed dependencies, for `surface`: its own virtualenv, `node_modules`, `vendor/` or Go's module cache, `.terraform/modules`. Read as data; nothing is run or imported.
+- Manifests and lockfiles (`pyproject.toml`, `package.json`, `tsconfig.json`, `go.mod`, `Cargo.toml`, `uv.lock`, `go.sum`, `Cargo.lock` and the like).
+- The analysed repo's installed dependencies, for `surface`: its own virtualenv, `node_modules`, `vendor/` or Go's module cache, Cargo's registry or a vendored crate, `.terraform/modules`. Read as data; nothing is run or imported.
 - Sibling checkouts, for `links`, `variants`, `docs` and `surface`, found under `MEMORY_XRAY_REPOS` or a few common folders under the home directory.
 - Hook payloads from an editor session (the tool call being made and its session id).
 - With gingugu: memories that name a file (scar tissue) and board posts that name a range, both through `host`.

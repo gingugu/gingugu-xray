@@ -8,6 +8,34 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Rust.** X-ray reads Rust: `.rs` files through tree-sitter, placed in their
+  crate's module tree from `Cargo.toml`. Every map that covers Go covers Rust:
+  - the import graph (`mod`, `use`, `extern crate`, other crates of the repo);
+  - the call graph: paths, `use` aliases, globs and re-exports, `self`, typed
+    receivers, a method on a field or on a call's result, a trait call (also
+    through a `T: Trait` parameter) linked to every implementer, and the calls
+    inside a macro's arguments (`println!`, `assert_eq!`, `vec!`, `format!`,
+    `select!`);
+  - `surface`: command execution, dynamic loading, deserialisation, file writes,
+    outbound network and database clients (sqlx, diesel, rusqlite,
+    tokio-postgres) as sinks; `fn main`, actix-web and rocket route attributes,
+    and axum and actix `.route` method routers as entry points, under the
+    prefixes they are nested in (`.nest`, `.merge`, `web::scope`); a query
+    handed a `format!` string as `sql.built`;
+  - `deps` (`Cargo.toml`, `Cargo.lock`), `env` (`env::var`, `env!`), `tables`,
+    `unused`, `routes`, `links`, and `cargo test` runs in the test ledger;
+  - the cross-repo follow: a call into a sibling crate your `Cargo.toml` declares
+    (also under a `package = ` rename, also a member of a workspace checkout) is
+    followed into that checkout, through `pub use` re-exports, methods on its
+    structs, their fields and what its functions return, and on through a
+    facade crate's `pub use other::f`. A crate that is not checked out is read
+    where Cargo put it: the registry copy at the one version `Cargo.lock`
+    records, a vendored crate at that version (when `.cargo/config.toml`
+    replaces a source with the vendor directory), or the checkout a `path`
+    dependency points at. A `git` dependency is not read from the registry.
+  Limits: warp filters and clap commands are not read; a value typed by
+  inference alone, an impl-level generic and whatever a macro generates stay
+  unresolved; inside a macro's arguments only plain calls are recovered.
 - **The surface map follows a call out of the repo, in every language X-ray
   reads.** A handler that hands its work to a dependency used to look like a
   handler that reaches nothing. `surface` now follows the call into the
@@ -17,10 +45,11 @@ All notable changes to this project are documented here. The format follows
   path went through.
   - **Where it reads.** The copy your repo has installed comes first, because
     that is what runs: the virtualenv at the repo root (`.venv`, `venv`, `env`),
-    `node_modules`, Go `replace`, `vendor/` and the module cache, and
+    `node_modules`, Go `replace`, `vendor/` and the module cache, Cargo's
+    registry (at the version `Cargo.lock` records) or a vendored crate, and
     `.terraform/modules`. Source only: nothing is imported or run. An editable
-    install, an `npm link` or a Go `replace` to a folder resolves to the
-    checkout it points at. When the installed copy cannot be found or read,
+    install, an `npm link`, a Go `replace` to a folder or a Cargo `path`
+    dependency resolves to the checkout it points at. When the installed copy cannot be found or read,
     the fallback is a sibling checkout: your manifest declares the dependency,
     and exactly one sibling says it is that project and holds the package. A
     folder that merely contains the package, or two checkouts claiming one
@@ -44,6 +73,9 @@ All notable changes to this project are documented here. The format follows
     output with the source under `src/`, `new Client()` then a method, fields
     of package objects, chains of results, inherited methods, `this.m()` in a
     class that extends a package's class, and packages inside a monorepo.
+  - **Rust**: `crate::path::f()`, `pub use` re-exports, methods on a struct of
+    the crate, on its fields and on what its functions return, workspace
+    member crates, and a facade crate's re-exports followed on.
   - **Terraform**: a `module` block whose source leaves the repo. A git source
     means the checkout whose git origin is that host, owner and name; a
     relative source means that folder beside the repo; a registry source is
@@ -74,6 +106,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- **A Rust repo cannot bend the map by what it plants in itself.** A crate
+  name is another crate of the repo only as Cargo would link it: the package's
+  own library, or the folder a `path` dependency points at (directly or through
+  the `[workspace.dependencies]` of its own workspace). A stray `Cargo.toml`
+  named `std`, or named after a registry dependency, answers for nothing; a
+  manifest inside a package's folder counts only when a package that is built
+  names it (a `path` dependency, a workspace member), and none claims a file
+  outside its own folder; a raw identifier (`r#Command`, `fn r#run`) is the name it spells, and an
+  `impl` on `str`, a slice or a tuple is read like any other; a module named like a
+  dependency is that crate's only where Rust's own rules say so, and `::name`
+  is always the crate. The registry copy is read only
+  for a crate `Cargo.lock` records as coming from a registry, never for one the
+  manifest takes from `git` or a `path`; the vendor directory is read only when
+  `.cargo/config` replaces crates.io with it, found by each folder's manifest at
+  the locked version, and once crates.io is replaced by anything the registry
+  is not read at all; a relative `CARGO_HOME` is ignored. Glob
+  imports that import each other, a `use` list nested thousands deep and two
+  facade crates that re-export each other all end, and cost only themselves.
 - **A Terraform module source is never shown or stored with credentials.** The
   user part of a URL and every query parameter but a plain `ref` are dropped
   before a source is cached or printed.

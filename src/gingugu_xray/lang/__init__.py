@@ -52,9 +52,15 @@ class Adapter(Protocol):
 
 
 def _registry() -> tuple[Adapter, ...]:
-    from . import golang, python, terraform, typescript
+    from . import golang, python, rust, terraform, typescript
 
-    return (python.ADAPTER, typescript.ADAPTER, golang.ADAPTER, terraform.ADAPTER)
+    return (
+        python.ADAPTER,
+        typescript.ADAPTER,
+        golang.ADAPTER,
+        rust.ADAPTER,
+        terraform.ADAPTER,
+    )
 
 
 ADAPTERS: tuple[Adapter, ...] = _registry()
@@ -76,6 +82,10 @@ def is_test(path: str) -> bool:
 
     if path.endswith(".go"):
         return path.endswith("_test.go")
+    if path.endswith(".rs"):
+        from . import rust
+
+        return rust.is_test(path)
     if path.endswith(".tftest.hcl"):
         return True
     if path.endswith(".tf"):

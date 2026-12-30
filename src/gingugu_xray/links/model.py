@@ -62,7 +62,7 @@ CONFIG_EXTS = (
 )  # fmt: skip
 CONFIG_NAMES = (
     "dockerfile", "makefile", "jenkinsfile", "procfile", "cname", ".gitmodules",
-    "requirements.txt", ".env", "go.mod", "nginx.conf",
+    "requirements.txt", ".env", "go.mod", "nginx.conf", "cargo.toml",
 )  # fmt: skip
 SKIP_DIRS = frozenset(
     {"node_modules", "vendor", "dist", "build", ".venv", "venv", "__pycache__", ".git",
@@ -110,8 +110,8 @@ def is_doc(path: str) -> bool:
 
 _TEST_DIRS = frozenset({"test", "tests", "__tests__", "spec", "specs", "testdata", "fixtures"})
 _TEST_SUFFIXES = (
-    "_test.py", "_test.go", ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".spec.ts",
-    ".spec.tsx", ".spec.js", ".spec.jsx", "_spec.rb", "_test.rb",
+    "_test.py", "_test.go", "_test.rs", "_tests.rs", ".test.ts", ".test.tsx", ".test.js",
+    ".test.jsx", ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx", "_spec.rb", "_test.rb",
 )  # fmt: skip
 
 
@@ -122,7 +122,7 @@ def is_test(path: str) -> bool:
     return (
         any(p in _TEST_DIRS for p in parts[:-1])
         or base.startswith("test_")
-        or base == "conftest.py"
+        or base in ("conftest.py", "tests.rs")
         or base.endswith(_TEST_SUFFIXES)
     )
 
@@ -240,7 +240,7 @@ def norm_image(raw: str) -> str | None:
 
 
 def norm_package(ecosystem: str, name: str) -> str | None:
-    """``py:``/``npm:``/``go:`` plus the name as each registry compares it."""
+    """``py:``/``npm:``/``go:``/``rs:`` plus the name as each registry compares it."""
     if not isinstance(name, str) or not name.strip() or len(name) > MAX_KEY_CHARS:
         return None
     name = name.strip()
@@ -256,6 +256,10 @@ def norm_package(ecosystem: str, name: str) -> str | None:
         if not re.fullmatch(r"[A-Za-z0-9._~/-]+", name):
             return None
         return "go:" + name
+    if ecosystem == "rust":  # Cargo compares `-` and `_` as one letter
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+            return None
+        return "rs:" + name.replace("_", "-").lower()
     return None
 
 

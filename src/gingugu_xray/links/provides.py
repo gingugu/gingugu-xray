@@ -12,6 +12,7 @@ import json
 import re
 import tomllib
 
+from gingugu_xray import dep_cargo
 from gingugu_xray.links import model, provides_hosts, provides_iac, provides_routes
 from gingugu_xray.links.model import HOST, IMAGE, PACKAGE, RESOURCE, ROUTE, Fact
 from gingugu_xray.links.provides_util import Hit, lines_of, scalar
@@ -84,6 +85,11 @@ def _packages(base: str, text: str, lines: list[str]) -> list[Hit]:
             pat = re.compile(r'"name"\s*:\s*' + re.escape(json.dumps(name)))
             n = next((i for i, ln in enumerate(lines, 1) if pat.search(ln)), 1)
             out.append((PACKAGE, key, n))
+    elif base == "cargo.toml":
+        for name in dep_cargo.package_names(text)[:1]:  # the package; [lib] renames the same crate
+            key = model.norm_package("rust", name)
+            if key:
+                out.append((PACKAGE, key, _section_name_line(lines, "package")))
     elif base == "go.mod":
         for n, ln in enumerate(lines, 1):
             m = _GO_MODULE.match(ln)

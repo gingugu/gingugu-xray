@@ -15,6 +15,7 @@ language    spec                           name
 Python      ``pkg.mod.fn`` (whole dotted)  ``""``
 Go          ``github.com/acme/lib/util``   ``Do``
 TS / JS     ``@acme/lib/sub``              ``doIt`` or ``default``
+Rust        ``acme_lib.util`` (dotted)     ``go``, ``Client.new``
 =========== ============================== =====================
 
 Which package a spec belongs to, and whether the calling checkout declares it,
@@ -32,6 +33,10 @@ A reader may also offer two optional methods, used when present:
 ``also_declared(root)`` adds declarations the manifests' plain reading misses
 (a Go ``replace``, a ``go.work``), and ``group(package)`` names what ``followed``
 lists a package under (a Go module holds many import paths).
+
+A reader may also offer ``redirect(root, sym, package, spec, name)``: when the name
+is one the checkout only passes on from another package (a Rust facade's ``pub use
+other::f``), the ``(spec, name)`` it really is there (``beyond/redirect.py``).
 
 Adding a language: write a module here with a ``READER``, list it in
 ``_registry``, make its linker call ``Collector.leave``, and add its manifest
@@ -53,7 +58,7 @@ memo: dict = {}
 
 
 class Reader(Protocol):
-    lang: str  # the adapter's name: "python", "go", "typescript", "terraform"
+    lang: str  # the adapter's name: "python", "go", "typescript", "rust", "terraform"
     extensions: tuple[str, ...]  # the source files whose out-calls this reader follows
 
     def package(self, spec: str) -> str | None:
@@ -111,9 +116,9 @@ class Declaring:
 
 
 def _registry() -> tuple[Reader, ...]:
-    from . import go, python, terraform, typescript
+    from . import go, python, rust, terraform, typescript
 
-    return (python.READER, go.READER, typescript.READER, terraform.READER)
+    return (python.READER, go.READER, typescript.READER, terraform.READER, rust.READER)
 
 
 READERS: tuple[Reader, ...] = _registry()

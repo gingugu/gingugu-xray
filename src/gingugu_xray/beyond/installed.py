@@ -144,13 +144,14 @@ class Installed:
         """The copy of ``declared`` to read for ``package``, or None when the repo
         has none installed. ``origin`` is the root of whoever makes the call (the
         repo, or a copy already being read); ``call`` the out-call itself."""
-        from . import installed_go, installed_node, installed_py, installed_tf
+        from . import installed_go, installed_node, installed_py, installed_rust, installed_tf
 
         finders = {
             "python": installed_py.find,
             "typescript": installed_node.find,
             "go": installed_go.find,
             "terraform": installed_tf.find,
+            "rust": installed_rust.find,
         }
         finder = finders.get(reader.lang)
         if finder is None:
