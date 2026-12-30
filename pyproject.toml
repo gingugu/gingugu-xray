@@ -1,6 +1,6 @@
 [project]
 name = "gingugu-xray"
-version = "0.2.0"
+version = "0.2.1"
 description = "Codebase X-ray for gingugu: what a file reaches, who calls it, and what an edit can break, read straight from a git checkout."
 readme = "README.md"
 license = { file = "LICENSE" }

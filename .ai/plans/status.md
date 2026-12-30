@@ -6,7 +6,7 @@ Recently Completed. Note anything blocked, and on what. -->
 
 ## In Flight
 
-- **TS/JS values that define each other (2026-12-30, `fix/ts-cyclic-values`, unreleased).** Found by running
+- **TS/JS values that define each other (2026-12-30, #8). RELEASED in 0.2.1.** Found by running
   `surface` on gingugu with the dependency follow: `vite`'s bundled output sent `ts_symbols_orm._var` ->
   `ts_symbols_returns.of_ref` -> `_var` round until `RecursionError`, which `symbols_guard.contained` turned
   into no call graph for the package. `_var` now refuses a variable it is already typing (`_asking`).
