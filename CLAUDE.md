@@ -66,3 +66,16 @@ Every README in this repo follows `docs/templates/readme-template.md`, as is:
 keep every section and its order, and fill each one for this project. Do not
 trim the template or swap in another layout. Read it before writing or
 restructuring a README.
+
+## macOS tests run locally
+
+CI covers Linux and Windows only while GitHub is short of arm64 macOS runners
+(actions/runner-images#15291). Before every push, run the suite on this Mac and
+say so in the PR body's test status:
+
+```bash
+uv run --python 3.13 pytest -n auto
+```
+
+Run it after the last code change; a docs-only commit after it needs no rerun.
+When `ci.yml` has its `macos-latest` cell back, delete this section.

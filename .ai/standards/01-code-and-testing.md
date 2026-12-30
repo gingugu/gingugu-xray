@@ -18,6 +18,7 @@ pass before a PR. Update when any of them change. -->
 ## Testing
 
 - `uv run pytest -n auto`. The suite must pass with no gingugu installed; `tests/conftest.py` points state at a temp directory (`GINGUGU_XRAY_STATE`), switches scar tissue off and keeps real sibling checkouts out. `GINGUGU_XRAY_STATE` only applies when gingugu is not installed, which is how CI runs; with gingugu installed in the same environment the host's state directory is used instead.
+- **macOS runs locally, before every push:** `uv run --python 3.13 pytest -n auto` on an Apple Silicon Mac, green, and the PR body says so. CI runs Linux (3.11-3.13) and Windows (3.11); it has no macOS cell while GitHub is short of arm64 macOS runners (actions/runner-images#15291). The cell goes back into `ci.yml` when that issue is closed as resolved, and this bullet goes with it.
 - No change without tests for the changed surface, for each language it covers.
 - Measure a linker change on real repositories per language before review, not only on fixtures.
 - A test that needs a database, the MCP server, the proxy or a hook entry point belongs in the gingugu repository.
